@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Metalex tuntikirjaus – testi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F3F6F9; --card:#FFFFFF; --text:#1E293B; --muted:#475569; --line:#E2E8F0; --border:#CBD5E1;
+  --blue:#006CB1; --blue-soft:#E6F0F8; --blue-ink:#004F82; --orange:#E8A020; --ot-bg:#FFF7E6; --ot-ink:#7C4A03; --ot-border:#F3C784;
+  --ok-bg:#DCFCE7; --ok-ink:#166534; --head-ink:#FFFFFF;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F172A; --card:#1E293B; --text:#E2E8F0; --muted:#A3B1C6; --line:#334155; --border:#475569;
+    --blue:#3B9AE1; --blue-soft:#1E3A55; --blue-ink:#BFDDF5; --ot-bg:#3A2A0C; --ot-ink:#F5C77A; --ot-border:#7A5A1E;
+    --ok-bg:#14402A; --ok-ink:#86EFAC; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0F172A; --card:#1E293B; --text:#E2E8F0; --muted:#A3B1C6; --line:#334155; --border:#475569;
+  --blue:#3B9AE1; --blue-soft:#1E3A55; --blue-ink:#BFDDF5; --ot-bg:#3A2A0C; --ot-ink:#F5C77A; --ot-border:#7A5A1E;
+  --ok-bg:#14402A; --ok-ink:#86EFAC; color-scheme: dark;
+}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);}
+html{scroll-padding-top:env(safe-area-inset-top,0px);}
+*,*::before,*::after{box-sizing:inherit;}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:#006CB1;}
+button,input,select{font:inherit;color:inherit;}
+.wrap{max-width:520px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;}
+header{background:#006CB1;color:var(--head-ink);padding:14px 18px 10px;border-bottom:3px solid var(--orange);position:sticky;top:env(safe-area-inset-top,0px);z-index:5;}
+.hrow{display:flex;justify-content:space-between;align-items:center;gap:10px;}
+.brand{font-size:13px;font-weight:600;opacity:.92;}
+.lang{display:flex;background:rgba(255,255,255,.18);border-radius:999px;padding:3px;}
+.lang button{border:0;background:transparent;color:#fff;border-radius:999px;padding:6px 11px;font-weight:600;font-size:12px;cursor:pointer;min-height:32px;}
+.lang button.on{background:#fff;color:#006CB1;}
+h1{margin:6px 0 2px;font-size:21px;}
+.tabs{display:flex;gap:6px;margin-top:8px;}
+.tabs button{flex:1;border:0;border-radius:10px;padding:9px 0;background:rgba(255,255,255,.16);color:#fff;font-weight:600;cursor:pointer;min-height:40px;}
+.tabs button.on{background:#fff;color:#006CB1;}
+main{flex:1;padding:12px 14px 120px;display:flex;flex-direction:column;gap:10px;}
+.card{background:var(--card);border-radius:12px;padding:12px 14px;}
+label.l{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px;}
+select.big{width:100%;border:1px solid var(--border);border-radius:10px;padding:11px 12px;background:var(--card);font-weight:600;min-height:46px;}
+.days{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:8px;}
+.days button{border:1px solid var(--border);background:var(--card);border-radius:8px;padding:7px 0;font-size:12px;cursor:pointer;min-height:44px;color:var(--muted);}
+.days button.on{border:2px solid var(--blue);background:var(--blue-soft);color:var(--blue-ink);font-weight:700;}
+.days button.done::after{content:" ✓";color:var(--ok-ink);}
+.colhead,.prow{display:grid;grid-template-columns:1fr 52px 52px 52px 60px;gap:6px;align-items:center;}
+.colhead{font-size:11px;font-weight:700;color:var(--muted);padding-bottom:4px;}
+.colhead span:not(:first-child){text-align:center;}
+.person{padding:7px 0;border-bottom:1px solid var(--line);}
+.person:last-child{border-bottom:0;}
+.pname{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.person.off .pname{color:var(--muted);font-weight:500;}
+.person.off .under{opacity:.55;}
+.num{width:100%;text-align:center;border:1px solid var(--border);border-radius:8px;padding:8px 0;background:var(--card);font-weight:700;font-size:16px;min-height:40px;}
+.num.ot{border-color:var(--ot-border);background:var(--ot-bg);color:var(--ot-ink);}
+.num::-webkit-outer-spin-button,.num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+.num{-moz-appearance:textfield;}
+.under{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;}
+.chip{border:0;background:var(--blue-soft);color:var(--blue-ink);border-radius:999px;padding:6px 10px;font-weight:600;font-size:12.5px;min-height:34px;}
+.link{border:0;background:none;color:var(--blue);font-size:12.5px;font-weight:600;cursor:pointer;padding:6px 4px;min-height:34px;}
+.split{display:flex;gap:6px;align-items:center;}
+.split .num{width:56px;}
+.addp{display:flex;gap:6px;margin-top:10px;}
+.addp input{flex:1;border:1px solid var(--border);border-radius:10px;padding:9px 10px;background:var(--card);min-height:44px;}
+.btn{border:0;border-radius:12px;font-weight:700;cursor:pointer;min-height:48px;padding:0 16px;}
+.btn.pri{background:var(--blue);color:#fff;}
+.btn.sec{background:var(--card);border:1px solid var(--border);color:var(--text);font-weight:600;}
+.foot{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,var(--bg) 30%);}
+.foot .in{max-width:520px;margin:0 auto;display:flex;gap:10px;}
+.foot .btn.pri{flex:1;font-size:17px;min-height:54px;}
+.sum{display:flex;justify-content:space-between;font-weight:700;font-size:13px;padding-top:8px;}
+.hint{font-size:12px;color:var(--muted);margin:0;}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1E293B;color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;}
+.toast.show{opacity:1;}
+table{width:100%;border-collapse:collapse;font-size:13px;}
+th{font-size:11px;color:var(--muted);text-align:right;padding:4px 2px;}
+th:first-child,td:first-child{text-align:left;}
+td{padding:5px 2px;border-bottom:1px solid var(--line);text-align:right;}
+tr.tot td{font-weight:700;border-bottom:0;}
+.ot-ink{color:var(--ot-ink);}
+.inv{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:3px 0;}
+.inv input{width:64px;border:1px solid var(--border);border-radius:6px;padding:3px 5px;background:var(--card);text-align:right;}
+.inv.total{border-top:1px solid var(--border);margin-top:4px;padding-top:7px;font-weight:700;font-size:15px;}
+.status{display:inline-block;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;}
+.status.ok{background:var(--ok-bg);color:var(--ok-ink);}
+.status.wait{background:var(--ot-bg);color:var(--ot-ink);}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px;}
+.print-only{display:none;}
+@media print{
+  header,.foot,.noprint,.toast{display:none !important;}
+  body{background:#fff;color:#000;}
+  .card{padding:0 0 10px;}
+  main{padding:0;}
+  .print-only{display:block;}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="hrow">
+      <div class="brand">Metalex · BC Floors</div>
+      <div class="lang" role="group" aria-label="Kieli / Gjuha">
+        <button type="button" data-lang="fi">FI</button>
+        <button type="button" data-lang="sq">SQ</button>
+      </div>
+    </div>
+    <h1 id="otsikko"></h1>
+    <div class="tabs" role="tablist">
+      <button type="button" data-view="paiva" id="tabPaiva"></button>
+      <button type="button" data-view="viikko" id="tabViikko"></button>
+    </div>
+  </header>
+  <main id="main"></main>
+</div>
+<div class="foot" id="foot"><div class="in">
+  <button type="button" class="btn sec" id="btnKopioi"></button>
+  <button type="button" class="btn pri" id="btnTallenna"></button>
+</div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+  var T = {
+    fi: { otsikkoP:'Päivän kirjaus', otsikkoV:'Viikko', tabP:'Päivä', tabV:'Viikko', tyomaa:'Työmaa', mies:'Mies', norm:'Norm.', auto:'Auto km',
+      jaa:'jaa päivä', yhdista:'yksi työ', lisaaMies:'Lisää mies', nimi:'Nimi', lisaa:'Lisää', kopioi:'Kopioi eilinen', tallenna:'Tallenna',
+      tallennettu:'Tallennettu', kopioitu:'Eilinen kopioitu', eiEilista:'Edellistä kirjausta ei löytynyt', yht:'Yhteensä',
+      vihje:'Työlaji kopioituu eilisestä. Jos mies teki kahta työtä, napauta "jaa päivä".',
+      viikkoHead:'Tunnit henkilöittäin', laskunRivit:'Laskun rivit – kopioi laskuun', tunti:'Tuntityö', ylityo50:'Tuntityö 50 %', ylityo100:'Tuntityö 100 %', km:'Kilometrit',
+      tyolajit:'Työlajeittain', tulosta:'Tulosta / PDF', tyhja:'Tälle viikolle ei ole vielä kirjauksia.', hyv:'Odottaa BC Floorsin hyväksyntää',
+      testi:'Testiversio: tiedot tallentuvat vain tähän puhelimeen.', pv:['Ma','Ti','Ke','To','Pe','La'], alv:'Yhteensä (alv 0 %)',
+      lajit:{raud:'Raudoitus', irr:'Irrotuskaista', muovi:'Seinämuovit', muotti:'Muotit', sauma:'Liikuntasaumat', muu:'Muu'}, viikko:'Viikko' },
+    sq: { otsikkoP:'Regjistrimi i ditës', otsikkoV:'Java', tabP:'Dita', tabV:'Java', tyomaa:'Kantieri', mies:'Punëtori', norm:'Norm.', auto:'Makina km',
+      jaa:'ndaj ditën', yhdista:'një punë', lisaaMies:'Shto punëtor', nimi:'Emri', lisaa:'Shto', kopioi:'Kopjo të djeshmen', tallenna:'Ruaj',
+      tallennettu:'U ruajt', kopioitu:'U kopjua e djeshmja', eiEilista:'Nuk u gjet regjistrim i mëparshëm', yht:'Gjithsej',
+      vihje:'Lloji i punës kopjohet nga dje. Nëse punëtori bëri dy punë, prek "ndaj ditën".',
+      viikkoHead:'Orët sipas punëtorit', laskunRivit:'Rreshtat e faturës', tunti:'Orë pune', ylityo50:'Orë pune 50 %', ylityo100:'Orë pune 100 %', km:'Kilometrat',
+      tyolajit:'Sipas llojit të punës', tulosta:'Printo / PDF', tyhja:'Nuk ka ende regjistrime për këtë javë.', hyv:'Në pritje të miratimit nga BC Floors',
+      testi:'Version prove: të dhënat ruhen vetëm në këtë telefon.', pv:['Hë','Ma','Më','En','Pr','Sh'], alv:'Gjithsej (TVSH 0 %)',
+      lajit:{raud:'Armatura', irr:'Shirit ndarës', muovi:'Plastikë muri', muotti:'Kallëpet', sauma:'Fuga dilatacioni', muu:'Tjetër'}, viikko:'Java' }
+  };
+  var LAJIT = ['raud','irr','muovi','muotti','sauma','muu'];
+  var TYOMAAT = [{ id:'657', nimi:'657 Adapteo, Riihimäki' }, { id:'679', nimi:'679 Valio O2, Riihimäki' }];
+  var OLETUSMIEHET = ['Arben Gerxhaliu','Driton R.','Valentin Ujaj','Mustafa M.','Kadri Ibishi','Osman Gashi','Xhelal K.','Fatjust Krapi','Besim Glogovci','Haizer Smajli'];
+  var AVAIN = 'metalex_testi_v1';
+
+  function lue(){ try { return JSON.parse(localStorage.getItem(AVAIN)) || null; } catch(e){ return null; } }
+  function kirjoita(){ try { localStorage.setItem(AVAIN, JSON.stringify(D)); } catch(e){} }
+  var D = lue() || { kieli: (navigator.language||'fi').slice(0,2)==='sq' ? 'sq' : 'fi', tyomaa:'657', miehet: OLETUSMIEHET.slice(), kirjaukset:{}, hinnat:{ n:35, y:52.5, s:70, km:0.6 } };
+
+  function maanantai(d){ var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); var w = (x.getDay()+6)%7; x.setDate(x.getDate()-w); return x; }
+  function iso(d){ return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+  function fiPvm(d){ return d.getDate()+'.'+(d.getMonth()+1)+'.'; }
+  function viikkoNro(d){ var t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())); var n=t.getUTCDay()||7; t.setUTCDate(t.getUTCDate()+4-n); var y=new Date(Date.UTC(t.getUTCFullYear(),0,1)); return Math.ceil(((t-y)/86400000+1)/7); }
+  var tanaan = new Date();
+  var ma = maanantai(tanaan);
+  var paiva = Math.min((tanaan.getDay()+6)%7, 5);
+  var nakyma = 'paiva';
+  var luonnos = null; // valitun päivän muokattava kirjaus
+
+  function t(k){ return T[D.kieli][k]; }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function pvmAvain(i){ var d=new Date(ma); d.setDate(d.getDate()+i); return iso(d); }
+  function kAvain(pv){ return D.tyomaa+'|'+pv; }
+  function num(v){ var n=parseFloat(String(v).replace(',','.')); return isFinite(n)&&n>0 ? n : 0; }
+  function eur(n){ return n.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+  function tyhjaRivi(nimi){ return { nimi:nimi, n:0, y:0, s:0, km:0, laji:'raud', jaettu:false, laji2:'muotti', h2:0 }; }
+  function edellinen(pv){
+    var avaimet = Object.keys(D.kirjaukset).filter(function(k){ return k.indexOf(D.tyomaa+'|')===0 && k.split('|')[1] < pv; }).sort();
+    return avaimet.length ? D.kirjaukset[avaimet[avaimet.length-1]] : null;
+  }
+  function lataaLuonnos(){
+    var pv = pvmAvain(paiva);
+    var k = D.kirjaukset[kAvain(pv)];
+    if (k) { luonnos = JSON.parse(JSON.stringify(k)); }
+    else {
+      var ed = edellinen(pv);
+      luonnos = { rivit: D.miehet.map(function(n){
+        var r = tyhjaRivi(n);
+        if (ed) { var e = ed.rivit.filter(function(x){ return x.nimi===n; })[0]; if (e) { r.laji = e.laji; r.laji2 = e.laji2; } }
+        return r; }) };
+    }
+    D.miehet.forEach(function(n){ if (!luonnos.rivit.some(function(r){ return r.nimi===n; })) luonnos.rivit.push(tyhjaRivi(n)); });
+  }
+
+  function rivinTunnit(r){ return num(r.n)+num(r.y)+num(r.s); }
+
+  function piirraPaiva(){
+    var m = document.getElementById('main');
+    var paivat = T[D.kieli].pv.map(function(p,i){
+      var d=new Date(ma); d.setDate(d.getDate()+i);
+      var on = i===paiva, done = !!D.kirjaukset[kAvain(iso(d))];
+      return '<button type="button" data-paiva="'+i+'" class="'+(on?'on ':'')+(done?'done':'')+'" aria-pressed="'+on+'">'+p+' '+d.getDate()+'</button>';
+    }).join('');
+    var lajiOpt = function(val){ return LAJIT.map(function(l){ return '<option value="'+l+'"'+(l===val?' selected':'')+'>'+esc(T[D.kieli].lajit[l])+'</option>'; }).join(''); };
+    var rivit = luonnos.rivit.map(function(r,i){
+      var tunnit = rivinTunnit(r), off = tunnit===0;
+      var ala = r.jaettu
+        ? '<div class="split"><select class="chip" data-i="'+i+'" data-k="laji" aria-label="'+esc(t('mies'))+'">'+lajiOpt(r.laji)+'</select><span>'+(tunnit-num(r.h2))+' h</span></div>'+
+          '<div class="split"><select class="chip" data-i="'+i+'" data-k="laji2">'+lajiOpt(r.laji2)+'</select><input class="num" style="width:56px" inputmode="decimal" data-i="'+i+'" data-k="h2" value="'+(r.h2||'')+'" aria-label="h"></div>'+
+          '<button type="button" class="link" data-yhdista="'+i+'">'+esc(t('yhdista'))+'</button>'
+        : '<select class="chip" data-i="'+i+'" data-k="laji" aria-label="'+esc(r.nimi)+'">'+lajiOpt(r.laji)+'</select><button type="button" class="link" data-jaa="'+i+'">'+esc(t('jaa'))+'</button>';
+      return '<div class="person'+(off?' off':'')+'">'+
+        '<div class="prow"><span class="pname">'+esc(r.nimi)+'</span>'+
+        '<input class="num" inputmode="decimal" data-i="'+i+'" data-k="n" value="'+(r.n||'')+'" placeholder="0" aria-label="'+esc(r.nimi)+' '+esc(t('norm'))+'">'+
+        '<input class="num ot" inputmode="decimal" data-i="'+i+'" data-k="y" value="'+(r.y||'')+'" placeholder="0" aria-label="'+esc(r.nimi)+' 50 %">'+
+        '<input class="num" inputmode="decimal" data-i="'+i+'" data-k="s" value="'+(r.s||'')+'" placeholder="0" aria-label="'+esc(r.nimi)+' 100 %">'+
+        '<input class="num" inputmode="numeric" data-i="'+i+'" data-k="km" value="'+(r.km||'')+'" placeholder="–" aria-label="'+esc(r.nimi)+' km"></div>'+
+        '<div class="under">'+ala+'</div>'+
+      '</div>';
+    }).join('');
+    var yht = luonnos.rivit.reduce(function(a,r){ a.n+=num(r.n); a.y+=num(r.y); a.s+=num(r.s); a.km+=num(r.km); return a; }, {n:0,y:0,s:0,km:0});
+    m.innerHTML =
+      '<p class="hint noprint">'+esc(t('testi'))+'</p>'+
+      '<div class="card"><label class="l" for="tyomaa">'+esc(t('tyomaa'))+'</label>'+
+      '<select class="big" id="tyomaa">'+TYOMAAT.map(function(x){ return '<option value="'+x.id+'"'+(x.id===D.tyomaa?' selected':'')+'>'+esc(x.nimi)+'</option>'; }).join('')+'</select>'+
+      '<div class="days">'+paivat+'</div></div>'+
+      '<div class="card"><div class="colhead"><span>'+esc(t('mies'))+'</span><span>'+esc(t('norm'))+'</span><span>50 %</span><span>100 %</span><span>'+esc(t('auto'))+'</span></div>'+rivit+
+      '<div class="sum"><span>'+esc(t('yht'))+'</span><span>'+yht.n+' h · 50 % '+yht.y+' · 100 % '+yht.s+' · '+yht.km+' km</span></div>'+
+      '<div class="addp"><input id="uusiNimi" placeholder="'+esc(t('nimi'))+'" aria-label="'+esc(t('lisaaMies'))+'"><button type="button" class="btn sec" id="lisaaMies">'+esc(t('lisaa'))+'</button></div></div>'+
+      '<p class="hint">'+esc(t('vihje'))+'</p>';
+  }
+
+  function viikonData(){
+    var henk = {}, lajit = {}, paivia = 0;
+    for (var i=0;i<6;i++){
+      var k = D.kirjaukset[kAvain(pvmAvain(i))]; if (!k) continue; paivia++;
+      k.rivit.forEach(function(r){
+        var h = rivinTunnit(r); if (!h && !num(r.km)) return;
+        var x = henk[r.nimi] = henk[r.nimi] || { n:0, y:0, s:0, km:0 };
+        x.n+=num(r.n); x.y+=num(r.y); x.s+=num(r.s); x.km+=num(r.km);
+        var h2 = r.jaettu ? Math.min(num(r.h2), h) : 0;
+        lajit[r.laji] = (lajit[r.laji]||0) + (h - h2);
+        if (h2) lajit[r.laji2] = (lajit[r.laji2]||0) + h2;
+      });
+    }
+    return { henk:henk, lajit:lajit, paivia:paivia };
+  }
+
+  function piirraViikko(){
+    var m = document.getElementById('main');
+    var v = viikonData(), nimet = Object.keys(v.henk);
+    var sun = new Date(ma); sun.setDate(sun.getDate()+5);
+    var tm = TYOMAAT.filter(function(x){ return x.id===D.tyomaa; })[0];
+    var otsake = '<div class="card"><label class="l" for="tyomaa">'+esc(t('tyomaa'))+'</label><select class="big" id="tyomaa">'+TYOMAAT.map(function(x){ return '<option value="'+x.id+'"'+(x.id===D.tyomaa?' selected':'')+'>'+esc(x.nimi)+'</option>'; }).join('')+'</select>'+
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px"><button type="button" class="btn sec noprint" id="edVk" aria-label="‹">‹</button><strong>'+esc(t('viikko'))+' '+viikkoNro(ma)+' · '+fiPvm(ma)+'–'+fiPvm(sun)+ma.getFullYear()+'</strong><button type="button" class="btn sec noprint" id="seurVk" aria-label="›">›</button></div></div>'+
+      '<div class="print-only"><h2 style="margin:0 0 4px">Metalex Oy · BC Floors Oy</h2><div>'+esc(tm.nimi)+'</div></div>';
+    if (!nimet.length) { m.innerHTML = otsake + '<div class="card"><p class="hint">'+esc(t('tyhja'))+'</p></div>'; return; }
+    var s = { n:0, y:0, s:0, km:0 };
+    var rivit = nimet.map(function(n){ var x=v.henk[n]; s.n+=x.n; s.y+=x.y; s.s+=x.s; s.km+=x.km;
+      return '<tr><td>'+esc(n)+'</td><td>'+x.n+'</td><td class="ot-ink">'+(x.y||'–')+'</td><td>'+(x.s||'–')+'</td><td>'+(x.km||'–')+'</td></tr>'; }).join('');
+    var H = D.hinnat;
+    var e = { n:s.n*H.n, y:s.y*H.y, s:s.s*H.s, km:s.km*H.km };
+    var inv = function(lbl, maara, yks, key, summa){ return '<div class="inv"><span>'+esc(lbl)+' '+maara+' '+yks+' × <input inputmode="decimal" data-hinta="'+key+'" value="'+String(H[key]).replace('.',',')+'" aria-label="'+esc(lbl)+' €"></span><span>'+eur(summa)+'</span></div>'; };
+    var lajit = Object.keys(v.lajit).filter(function(l){ return v.lajit[l]>0; }).sort(function(a,b){ return v.lajit[b]-v.lajit[a]; })
+      .map(function(l){ return '<div class="inv"><span>'+esc(T[D.kieli].lajit[l])+'</span><strong>'+v.lajit[l]+' h</strong></div>'; }).join('');
+    m.innerHTML = otsake +
+      '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><label class="l" style="margin:0">'+esc(t('viikkoHead'))+'</label><span class="status wait">'+esc(t('hyv'))+'</span></div>'+
+      '<table><thead><tr><th>'+esc(t('mies'))+'</th><th>h</th><th>50 %</th><th>100 %</th><th>km</th></tr></thead><tbody>'+rivit+
+      '<tr class="tot"><td>'+esc(t('yht'))+'</td><td>'+s.n+'</td><td class="ot-ink">'+s.y+'</td><td>'+s.s+'</td><td>'+s.km+'</td></tr></tbody></table></div>'+
+      '<div class="card"><label class="l">'+esc(t('laskunRivit'))+'</label>'+
+      inv(t('tunti'), s.n, 'h', 'n', e.n)+inv(t('ylityo50'), s.y, 'h', 'y', e.y)+(s.s?inv(t('ylityo100'), s.s, 'h', 's', e.s):'')+(s.km?inv(t('km'), s.km, 'km', 'km', e.km):'')+
+      '<div class="inv total"><span>'+esc(t('alv'))+'</span><span>'+eur(e.n+e.y+e.s+e.km)+' €</span></div></div>'+
+      '<div class="card"><label class="l">'+esc(t('tyolajit'))+'</label>'+lajit+'</div>'+
+      '<button type="button" class="btn pri noprint" id="tulosta">'+esc(t('tulosta'))+'</button>';
+  }
+
+  function piirra(){
+    document.documentElement.lang = D.kieli;
+    document.querySelectorAll('[data-lang]').forEach(function(b){ b.classList.toggle('on', b.dataset.lang===D.kieli); });
+    document.querySelectorAll('[data-view]').forEach(function(b){ b.classList.toggle('on', b.dataset.view===nakyma); b.setAttribute('aria-selected', b.dataset.view===nakyma); });
+    document.getElementById('tabPaiva').textContent = t('tabP');
+    document.getElementById('tabViikko').textContent = t('tabV');
+    document.getElementById('otsikko').textContent = nakyma==='paiva' ? t('otsikkoP') : t('otsikkoV');
+    document.getElementById('btnKopioi').textContent = t('kopioi');
+    document.getElementById('btnTallenna').textContent = t('tallenna');
+    document.getElementById('foot').style.display = nakyma==='paiva' ? '' : 'none';
+    if (nakyma==='paiva') piirraPaiva(); else piirraViikko();
+  }
+  function ilmoita(teksti){ var el=document.getElementById('toast'); el.textContent=teksti; el.classList.add('show'); clearTimeout(ilmoita._t); ilmoita._t=setTimeout(function(){ el.classList.remove('show'); }, 1800); }
+
+  document.addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.lang) { D.kieli = b.dataset.lang; kirjoita(); piirra(); return; }
+    if (b.dataset.view) { nakyma = b.dataset.view; if (nakyma==='paiva') lataaLuonnos(); piirra(); return; }
+    if (b.dataset.paiva) { paiva = +b.dataset.paiva; lataaLuonnos(); piirra(); return; }
+    if (b.dataset.jaa) { luonnos.rivit[+b.dataset.jaa].jaettu = true; piirra(); return; }
+    if (b.dataset.yhdista) { var r = luonnos.rivit[+b.dataset.yhdista]; r.jaettu = false; r.h2 = 0; piirra(); return; }
+    if (b.id==='lisaaMies') { var n = document.getElementById('uusiNimi').value.trim(); if (!n) return; if (D.miehet.indexOf(n)<0) D.miehet.push(n); luonnos.rivit.push(tyhjaRivi(n)); kirjoita(); piirra(); return; }
+    if (b.id==='btnTallenna') { D.kirjaukset[kAvain(pvmAvain(paiva))] = JSON.parse(JSON.stringify(luonnos)); kirjoita(); ilmoita(t('tallennettu')+' ✓'); piirra(); return; }
+    if (b.id==='btnKopioi') {
+      var ed = edellinen(pvmAvain(paiva)); if (!ed) { ilmoita(t('eiEilista')); return; }
+      luonnos = JSON.parse(JSON.stringify(ed)); D.miehet.forEach(function(n){ if (!luonnos.rivit.some(function(r){ return r.nimi===n; })) luonnos.rivit.push(tyhjaRivi(n)); });
+      ilmoita(t('kopioitu')); piirra(); return;
+    }
+    if (b.id==='edVk' || b.id==='seurVk') { ma.setDate(ma.getDate() + (b.id==='edVk' ? -7 : 7)); piirra(); return; }
+    if (b.id==='tulosta') { window.print(); return; }
+  });
+  document.addEventListener('change', function(e){
+    var el = e.target;
+    if (el.id==='tyomaa') { D.tyomaa = el.value; kirjoita(); lataaLuonnos(); piirra(); return; }
+    if (el.dataset.hinta) { D.hinnat[el.dataset.hinta] = num(el.value); kirjoita(); piirra(); return; }
+    if (el.dataset.k) {
+      var r = luonnos.rivit[+el.dataset.i];
+      r[el.dataset.k] = (el.dataset.k==='laji'||el.dataset.k==='laji2') ? el.value : num(el.value);
+      piirra();
+    }
+  });
+
+  lataaLuonnos();
+  piirra();
+})();
+</script>
+</body>
+</html>
