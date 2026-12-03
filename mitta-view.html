@@ -161,6 +161,10 @@
     .sign-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 
     /* Success banner */
+    .mitatoity-banner { background: #fef2f2; border: 2px solid #dc2626; color: #7f1d1d; border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; font-size: 0.92rem; line-height: 1.45; }
+    .mitatoity-otsikko { font-size: 1.1rem; font-weight: 700; color: #b91c1c; margin-bottom: 4px; }
+    .mitatoity-linkki { display: inline-block; margin-top: 10px; font-weight: 700; color: #006CB1; }
+    .mitatoitu .rivi-table, .mitatoitu .hero { opacity: 0.55; }
     .signed-banner {
       background: linear-gradient(135deg, #16a34a, #15803d);
       color: white; border-radius: 14px; padding: 32px;
@@ -301,6 +305,13 @@
   </div>
 
   <div id="mainView" style="display:none">
+
+    <!-- Mitätöity mittakirja -->
+    <div class="mitatoity-banner" id="mitatoityBanner" style="display:none" role="alert">
+      <div class="mitatoity-otsikko">Tämä mittakirja on mitätöity</div>
+      <div id="mitatoitySyy"></div>
+      <a id="mitatoityLinkki" class="mitatoity-linkki" href="#" style="display:none">Avaa korvaava mittakirja →</a>
+    </div>
 
     <!-- Hero -->
     <div class="hero">
@@ -516,7 +527,7 @@ function naytaData(data) {
   var total = 0;
   var rivit = data.rivit || [];
   rivit.forEach(function(r) {
-    var kuvausPuhdas = (r.kuvaus || '').replace(/—\s*Valitse\s*—/g, '').trim();
+    var kuvausPuhdas = (r.kuvaus || '').replace(/—\s*Valitse\s*—/g, '').replace('€/€/', '€/').trim();
     if (!kuvausPuhdas && !r.maara) return;
     r.kuvaus = kuvausPuhdas || r.kuvaus;
     var summa = (parseFloat(r.maara)||0) * (parseFloat(r.hinta)||0);
@@ -539,6 +550,24 @@ function naytaData(data) {
       '<td colspan="5" style="text-align:right;font-size:0.8rem;letter-spacing:0.3px;">YHTEENSÄ</td>' +
       '<td class="r">' + total.toFixed(2) + ' €</td>';
     tbody.appendChild(tfoot);
+  }
+
+  // Mitätöity: ei allekirjoitusta, korvaava linkki jos on
+  if (data.tila === 'mitatoity') {
+    var mt = data.mitatoity || {};
+    document.getElementById('mainView').classList.add('mitatoitu');
+    document.getElementById('mitatoityBanner').style.display = 'block';
+    document.getElementById('mitatoitySyy').textContent =
+      (mt.aika ? 'Mitätöity ' + new Date(mt.aika).toLocaleDateString('fi-FI') + '. ' : '') + (mt.syy ? mt.syy + ' ' : '') + 'Mittakirjaa ei voi enää allekirjoittaa.';
+    if (mt.korvaavaId) {
+      var kl = document.getElementById('mitatoityLinkki');
+      kl.href = 'mitta-view.html?id=' + encodeURIComponent(mt.korvaavaId);
+      kl.style.display = 'inline-block';
+    }
+    document.getElementById('signSection').style.display = 'none';
+    document.getElementById('topStatus').className = 'status-pill';
+    document.getElementById('topStatus').textContent = 'Mitätöity';
+    return;
   }
 
   // Jo allekirjoitettu?

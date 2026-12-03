@@ -104,6 +104,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#f8fafc;color:#1e293
 .mk-badge{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;padding:3px 9px;border-radius:12px;}
 .mk-badge-none{background:#f1f5f9;color:#94a3b8;}
 .mk-badge-sent{background:#dbeafe;color:#1e40af;}
+.mk-badge-void{background:#f1f5f9;color:#475569;text-decoration:line-through;}
 .mk-badge-signed{background:#dcfce7;color:#15803d;}
 .mk-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;}
 .mk-btn{font-size:11px;font-weight:600;padding:5px 10px;border-radius:6px;border:none;cursor:pointer;font-family:inherit;white-space:nowrap;}
@@ -1429,11 +1430,18 @@ function vtPiirra() {
       h += '<label class="vt-rivi"><input type="checkbox" data-vt="mk" data-i="' + i + '"' + (x.valittu ? ' checked' : '') + '><div><div class="vt-nimi">Päivitä luonnos ' + esc(x.mk.pvm || '') + '</div><div class="vt-arvo">' + x.riveja + ' riviä uusiin hintoihin</div></div></label>';
     });
     m.mkVaroitus.forEach(function(x) {
-      h += '<div class="vt-varoitus">Mittakirja ' + esc(x.mk.pvm || '') + ' on lähetetty asiakkaalle vanhoilla hinnoilla (' + x.riveja + ' riviä) eikä ole vielä allekirjoitettu. Tee tarvittaessa uusi mittakirja.</div>';
+      h += '<div class="vt-varoitus" id="vtMk_' + x.mk._id + '">Mittakirja ' + esc(x.mk.pvm || '') + ' on lähetetty asiakkaalle vanhoilla hinnoilla (' + x.riveja + ' riviä) eikä ole vielä allekirjoitettu. Tee uusi mittakirja ja mitätöi tämä, ettei asiakas allekirjoita vanhaa.<br>' +
+        '<button type="button" class="mk-btn mk-btn-outline" style="margin-top:6px" data-act="vtMitatoi" data-id="' + x.mk._id + '">Mitätöi nyt</button></div>';
     });
     h += '</div>';
   }
   document.getElementById('vtEsikatselu').innerHTML = h;
+  document.querySelectorAll('#vtEsikatselu [data-act="vtMitatoi"]').forEach(function(b) {
+    b.addEventListener('click', function() {
+      var mkId = b.getAttribute('data-id');
+      mitatoiMittakirja(mkId, vt.id, function() { var e = document.getElementById('vtMk_' + mkId); if (e) e.textContent = 'Mittakirja mitätöity.'; });
+    });
+  });
   document.getElementById('pdfSaveBtn').style.display = 'block';
 }
 
@@ -1800,7 +1808,7 @@ function paivitaKortti(id) {
   if (mk) {
     chip('mk').textContent = 'Mittakirjat ' + mk.length;
     var odottaa = mk.some(function(m) { return m.tila === 'lahetetty'; });
-    var luonnos = mk.some(function(m) { return m.tila !== 'lahetetty' && m.tila !== 'allekirjoitettu'; });
+    var luonnos = mk.some(function(m) { return m.tila !== 'lahetetty' && m.tila !== 'allekirjoitettu' && m.tila !== 'mitatoity'; });
     chip('wait').hidden = !odottaa;
     chip('draft').hidden = !luonnos;
     kortti.dataset.odottaa = odottaa ? '1' : '0';
@@ -2123,6 +2131,13 @@ function mkRiviHtml(projektinId, mk) {
       '<button type="button" class="mk-btn mk-btn-outline" onclick="avaaLomake(\'' + pid + '\',\'' + mkId + '\')">Muokkaa</button>' +
       '<button type="button" class="mk-btn mk-btn-copy" onclick="kopioiMkLinkki(\'' + linkki + '\')">Kopioi linkki</button>' +
       (mk.asiakasEmail ? '<button type="button" class="mk-btn mk-btn-copy" onclick="lahetaMuistutus(\'' + mkId + '\',\'' + linkki + '\')">Muistutus</button>' : '') +
+      '<button type="button" class="mk-btn mk-btn-outline" onclick="mitatoiMittakirja(\'' + mkId + '\',\'' + pid + '\')">Mitätöi</button>' +
+      trash;
+  } else if (mk.tila === 'mitatoity') {
+    var mt = mk.mitatoity || {};
+    badgeHtml = '<span class="mk-badge mk-badge-void">Mitätöity</span>' + (mt.aika ? '<span class="pk-lisa">' + new Date(mt.aika).toLocaleDateString('fi-FI') + (mt.syy ? ' – ' + esc(mt.syy) : '') + '</span>' : '');
+    napit =
+      '<button type="button" class="mk-btn mk-btn-outline" onclick="window.open(\'' + baseUrl + '/mitta-view.html?id=' + mkId + '\')">Näytä</button>' +
       trash;
   } else {
     badgeHtml = '<span class="mk-badge mk-badge-draft">Luonnos</span>';
@@ -2136,6 +2151,28 @@ function mkRiviHtml(projektinId, mk) {
     '<span class="pk-grow"></span>' +
     '<div class="pk-rivi-napit">' + napit + '</div>' +
     '</div>';
+}
+
+// Mitätöi lähetetyn mittakirjan: asiakkaan linkki näyttää "mitätöity" eikä allekirjoitus onnistu.
+// Korvaavaksi ehdotetaan saman projektin uusinta myöhemmin lähetettyä mittakirjaa.
+function mitatoiMittakirja(mkId, pid, valmis) {
+  var lista = mkCache[pid] || [];
+  var mk = lista.filter(function(m) { return m._id === mkId; })[0];
+  var korvaava = mk ? lista.filter(function(m) {
+    return m._id !== mkId && (m.tila === 'lahetetty' || m.tila === 'allekirjoitettu') && String(m.lahetetty || '') > String(mk.lahetetty || '');
+  }).sort(function(a, b) { return String(b.lahetetty).localeCompare(String(a.lahetetty)); })[0] : null;
+  var oletus = korvaava ? 'Korvattu uudella mittakirjalla (' + (korvaava.pvm || new Date(korvaava.lahetetty).toLocaleDateString('fi-FI')) + ').' : '';
+  var syy = prompt('Mitätöi mittakirja' + (mk && mk.pvm ? ' ' + mk.pvm : '') + '.\n\nAsiakkaan linkki näyttää jatkossa, että mittakirja on mitätöity, eikä sitä voi allekirjoittaa.' +
+    (korvaava ? ' Asiakkaalle näytetään linkki uuteen mittakirjaan.' : '') + '\n\nSyy (näkyy asiakkaalle):', oletus);
+  if (syy === null) return;
+  var tieto = { aika: new Date().toISOString(), kuka: (firebase.auth().currentUser || {}).email || '', syy: syy.trim() };
+  if (korvaava) tieto.korvaavaId = korvaava._id;
+  fbDb.collection('mittakirjat').doc(mkId).update({ tila: 'mitatoity', mitatoity: tieto }).then(function() {
+    if (mk) { mk.tila = 'mitatoity'; mk.mitatoity = tieto; }
+    paivitaKortti(pid);
+    naytaToast('Mittakirja mitätöity');
+    if (typeof valmis === 'function') valmis();
+  }).catch(function(e) { alert('Mitätöinti epäonnistui: ' + e.message); });
 }
 
 // Tallentaa projektin mittakirjat välimuistiin ja päivittää kortin
