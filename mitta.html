@@ -56,6 +56,7 @@ body { padding-bottom: 0 !important; font-family: 'Spartan', 'Segoe UI', system-
   background: transparent; outline: none; padding: 1px 0;
 }
 .info-field select { cursor: pointer; }
+.info-split { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
 
 /* TAULUKKO */
 .table-wrap { padding: 10px 14px; }
@@ -426,9 +427,15 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
       <label>Työmaa / Kohde</label>
       <input type="text" id="tyomaa" placeholder="Kohteen nimi">
     </div>
-    <div class="info-field">
-      <label>Työ nro</label>
-      <input type="text" id="tyonro" placeholder="esim. 2026-047">
+    <div class="info-split">
+      <div class="info-field">
+        <label for="tarjousnro">Tarjous nro</label>
+        <input type="text" id="tarjousnro" placeholder="esim. 675">
+      </div>
+      <div class="info-field">
+        <label for="tyonro">Tilaajan työ nro</label>
+        <input type="text" id="tyonro" placeholder="esim. 4013">
+      </div>
     </div>
     <div class="info-field">
       <label>Päiväys</label>
@@ -513,7 +520,9 @@ function siistiTarjousHinnat(arr) {
   if (!Array.isArray(arr)) return [];
   return arr.map(function(h) {
     var hinta = typeof h.hinta === 'number' ? h.hinta : parseFloat(String(h.hinta).replace(/\s/g, '').replace(',', '.'));
-    return { nimi: String(h.nimi || '').trim(), hinta: hinta, yksikko: h.yksikko || 'm²' };
+    // Yksikkö ilman euromerkkiä ("€/m²" → "m²"), muuten kuvaukseen tulisi "€/€/m²"
+    var yks = String(h.yksikko || '').replace(/^\s*(€|e|eur|euroa?)\s*\/\s*/i, '').trim() || 'm²';
+    return { nimi: String(h.nimi || '').trim(), hinta: hinta, yksikko: yks };
   }).filter(function(h) { return h.nimi && isFinite(h.hinta); });
 }
 var luonnosDokumenttiId = null; // jos avattu luonnos ladataan jatkettavaksi, tähän tulee sen Firestore-ID
@@ -598,9 +607,11 @@ document.addEventListener('DOMContentLoaded', function() {
       var pId = d0.projektiId || projektiId || '';
       if (pId) aktiivinenProjektiId = pId;
       // Hae projektin tarjoushinnat ENNEN rivien rakentamista, jotta hintavalikot ovat käytössä
+      var projektinTarjousnro = '';
       var hinnatValmis = pId
         ? fbDb2.collection('projects').doc(pId).get().then(function(pd) {
             tarjousHinnat = (pd.exists && pd.data().tarjousHinnat) ? siistiTarjousHinnat(pd.data().tarjousHinnat) : [];
+            projektinTarjousnro = pd.exists ? String(pd.data().tarjousnro || '') : '';
           }).catch(function(e) { console.warn('Tarjoushintojen haku:', e.message); })
         : Promise.resolve();
       return hinnatValmis.then(function() {
@@ -620,6 +631,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         if (d.tyomaa) document.getElementById('tyomaa').value = d.tyomaa;
         if (d.tyonro) document.getElementById('tyonro').value = d.tyonro;
+        if (d.tarjousnro || projektinTarjousnro) document.getElementById('tarjousnro').value = d.tarjousnro || projektinTarjousnro;
         if (d.pvm) {
           var isoP = fiPvmIsoksi(d.pvm);
           if (isoP) { document.getElementById('pvm').value = isoP; document.getElementById('pvm').setAttribute('data-fi', d.pvm); }
@@ -683,6 +695,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         if (p.tyomaa) document.getElementById('tyomaa').value = p.tyomaa;
         if (p.tyonro) document.getElementById('tyonro').value = p.tyonro;
+        if (p.tarjousnro) document.getElementById('tarjousnro').value = p.tarjousnro;
         // Valitse projektiValinta-listassa
         lisaaArkistoituValikkoon(projektiId);
         var sel = document.getElementById('projektiValinta');
@@ -793,8 +806,9 @@ function asetaKuvaus(id, teksti) {
   var el = document.getElementById('desc_' + id);
   if (!el) return;
   if (el.tagName !== 'SELECT') { el.value = teksti; return; }
+  var korjattu = String(teksti || '').replace('€/€/', '€/'); // vanhat "€/€/m²"-kuvaukset
   for (var i = 0; i < el.options.length; i++) {
-    if (el.options[i].text === teksti) { el.selectedIndex = i; return; }
+    if (el.options[i].text === teksti || el.options[i].text === korjattu) { el.selectedIndex = i; return; }
   }
   if (!teksti) return; // tyhjä rivi: jätetään valikko
   var input = document.createElement('input');
@@ -1047,6 +1061,7 @@ function keraaPerustiedot() {
     tilaaja:    keraaTilaajaNimi(),
     tyomaa:     (document.getElementById('tyomaa')  || {}).value || '',
     tyonro:     (document.getElementById('tyonro')  || {}).value || '',
+    tarjousnro: (document.getElementById('tarjousnro') || {}).value || '',
     pvm:        document.getElementById('pvm').getAttribute('data-fi') || document.getElementById('pvm').value.split('-').reverse().join('.') || '',
     rivit:      keraaRivitData(),
     projektiId: aktiivinenProjektiId || urlParams.get('projekti') || document.getElementById('projektiValinta').value || ''
@@ -1250,10 +1265,11 @@ var arkistoidutProjektit = {};
 function projektiOptio(id, p) {
   var opt = document.createElement('option');
   opt.value = id;
-  opt.textContent = (p.tyomaa||'') + (p.tilaaja ? ' – ' + p.tilaaja : '') + (p.tyonro ? ' ('+p.tyonro+')' : '') + (p.arkistoitu ? ' (arkistoitu)' : '');
+  opt.textContent = (p.tyomaa||'') + (p.tilaaja ? ' – ' + p.tilaaja : '') + ((p.tarjousnro || p.tyonro) ? ' ('+(p.tarjousnro || p.tyonro)+')' : '') + (p.arkistoitu ? ' (arkistoitu)' : '');
   opt.setAttribute('data-tilaaja', p.tilaaja||'');
   opt.setAttribute('data-tyomaa', p.tyomaa||'');
   opt.setAttribute('data-tyonro', p.tyonro||'');
+  opt.setAttribute('data-tarjousnro', p.tarjousnro||'');
   opt.setAttribute('data-yhteys', p.yhteys||'');
   return opt;
 }
@@ -1294,6 +1310,7 @@ function tallennaProjektiksi() {
     : (tilaajaTxt ? tilaajaTxt.value : '');
   var tyomaa = (document.getElementById('tyomaa') || {}).value || '';
   var tyonro = (document.getElementById('tyonro') || {}).value || '';
+  var tarjousnro = (document.getElementById('tarjousnro') || {}).value || '';
 
   if (!tyomaa.trim()) {
     naytaIlmoitus('❌ Täytä vähintään Työmaa / Kohde ennen tallennusta', 'err');
@@ -1307,6 +1324,7 @@ function tallennaProjektiksi() {
     tarjousHinnat: tarjousHinnat || [],
     luotu: new Date().toISOString()
   };
+  if (tarjousnro.trim()) data.tarjousnro = tarjousnro.trim();
 
   var valittuId = (document.getElementById('projektiValinta') || {}).value || '';
 
@@ -1359,6 +1377,8 @@ function valitseProjekti(id) {
   if (tyomaaInput) tyomaaInput.value = opt.getAttribute('data-tyomaa');
   var tyonroInput = document.getElementById('tyonro');
   if (tyonroInput) tyonroInput.value = opt.getAttribute('data-tyonro');
+  var tarjousnroInput = document.getElementById('tarjousnro');
+  if (tarjousnroInput) tarjousnroInput.value = opt.getAttribute('data-tarjousnro') || '';
 
   // Hae tarjoushinnat
   fbDb2.collection('projects').doc(id).get().then(function(doc) {
@@ -1408,7 +1428,7 @@ var luonnosAjastin = null;
 
 function keraaLuonnos() {
   var kentat = {};
-  ['tilaaja','tilaaja_txt','tyomaa','tyonro','pvm','sig1name','sig2name'].forEach(function(id){
+  ['tilaaja','tilaaja_txt','tyomaa','tyonro','tarjousnro','pvm','sig1name','sig2name'].forEach(function(id){
     var el = document.getElementById(id);
     if (el) kentat[id] = el.value;
   });

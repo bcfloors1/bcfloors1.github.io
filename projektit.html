@@ -62,11 +62,26 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#f8fafc;color:#1e293
 .ff label{display:block;font-size:11px;font-weight:700;color:#006CB1;text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px;}
 .ff input,.ff select{width:100%;padding:11px 13px;border:1.5px solid #e2e8f0;border-radius:8px;font-family:inherit;font-size:14px;color:#1e293b;background:white;outline:none;}
 .ff input:focus,.ff select:focus{border-color:#006CB1;}
+.ff-pari{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+@media(max-width:420px){.ff-pari{grid-template-columns:1fr;}}
 .btn-save{width:100%;padding:14px;border-radius:10px;border:none;background:#006CB1;color:white;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;margin-top:4px;}
 .pdf-upload-area{border:2px dashed #e2e8f0;border-radius:10px;padding:20px;text-align:center;cursor:pointer;margin-top:8px;color:#64748b;font-size:13px;}
 .pdf-upload-area:hover{border-color:#006CB1;background:#f0f9ff;}
 .pdf-upload-area.has-file{border-color:#10b981;background:#f0fdf4;color:#15803d;}
-#pdfInput{display:none;}
+#pdfInput,#pdfInput2{display:none;}
+#spTarjousOverlay{z-index:210;}
+.vt-osio{margin-top:14px;}
+.vt-otsikko{font-size:11px;font-weight:700;color:#006CB1;text-transform:uppercase;letter-spacing:.3px;margin-bottom:6px;}
+.vt-rivi{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:6px;font-size:14px;line-height:1.35;cursor:pointer;background:white;}
+.vt-rivi input{width:20px;height:20px;flex:0 0 auto;margin-top:1px;accent-color:#006CB1;}
+.vt-rivi .vt-nimi{font-weight:600;color:#1e293b;}
+.vt-rivi .vt-arvo{color:#475569;font-size:13px;}
+.vt-rivi .vt-uusi{color:#166534;font-weight:700;}
+.vt-rivi .vt-vanha{color:#94a3b8;text-decoration:line-through;}
+.vt-merkki{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:1px;}
+.vt-m-muutos{background:#fef3c7;color:#92400e;}.vt-m-uusi{background:#dcfce7;color:#166534;}.vt-m-pois{background:#fee2e2;color:#991b1b;}
+.vt-info{font-size:13px;color:#475569;margin:6px 0;}
+.vt-varoitus{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:8px;padding:9px 10px;font-size:13px;margin-bottom:6px;}
 .ai-info{background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px;font-size:12px;color:#1d4ed8;margin-top:8px;}
 .detalji-overlay{display:none;position:fixed;inset:0;background:white;z-index:300;overflow-y:auto;}
 .detalji-overlay.open{display:block;}
@@ -320,9 +335,15 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
       <label>Tilaaja</label>
       <input type="text" id="uusiTilaaja" placeholder="esim. Tekova Oy">
     </div>
-    <div class="ff">
-      <label>Työnumero</label>
-      <input type="text" id="uusiTyonro" placeholder="esim. 5015">
+    <div class="ff ff-pari">
+      <div>
+        <label for="uusiTarjousnro">Tarjousnumero (BC Floors)</label>
+        <input type="text" id="uusiTarjousnro" placeholder="esim. 675">
+      </div>
+      <div>
+        <label for="uusiTyonro">Tilaajan työnumero</label>
+        <input type="text" id="uusiTyonro" placeholder="esim. 4013">
+      </div>
     </div>
     <div class="ff">
       <label>Yhteyshenkilö</label>
@@ -361,15 +382,17 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
   <div class="sheet">
     <button class="sheet-close" onclick="suljeSheet('pdfOverlay')">✕</button>
     <div class="sheet-title" id="pdfSheetTitle">Lataa tarjous</div>
-    <div class="ff">
-      <label>&#128228; Valitse tarjous PDF</label>
+    <div class="ff" id="vtValinta">
+      <label>&#128228; Uusi tarjous – AI lukee hinnat ja tiedot</label>
+      <button type="button" class="sp-hae-btn" onclick="avaaSpTarjoukset('vaihto')">☁️ Hae tarjous SharePointista</button>
       <div class="pdf-upload-area" id="uploadArea2" onclick="document.getElementById('pdfInput2').click()">
-        <div>📄 Klikkaa valitaksesi PDF</div>
-        <div style="font-size:11px;margin-top:4px;color:#94a3b8">AI lukee hinnat automaattisesti</div>
+        <div>📄 Tai valitse tiedosto koneelta (PDF, Word, Excel)</div>
+        <div style="font-size:11px;margin-top:4px;color:#94a3b8">Näet muutokset ennen tallennusta</div>
       </div>
-      <input type="file" id="pdfInput2" accept=".pdf" onchange="pdfValittu2(this)">
+      <input type="file" id="pdfInput2" accept=".pdf,.docx,.xlsx" onchange="vtTiedostoValittu(this)">
     </div>
-    <button class="btn-save" id="pdfSaveBtn" onclick="tallennaUusiPdf()" style="display:none">🤖 Tallenna + Lue hinnat AI:lla</button>
+    <div id="vtEsikatselu"></div>
+    <button class="btn-save" id="pdfSaveBtn" onclick="vtTallenna()" style="display:none">💾 Tallenna valitut muutokset</button>
   </div>
 </div>
 
@@ -924,7 +947,8 @@ async function kasitteleTarjous(t) {
     var ensim = pt2 && (pt2.yhteyshenkilot || []).filter(function(y) { return y && y.nimi; })[0];
     asetaKentta('uusiTyomaa', tiedot.tyomaa);
     asetaKentta('uusiTilaaja', tiedot.tilaaja || (pt2 && pt2.tilaaja));
-    asetaKentta('uusiTyonro', tiedot.tyonro);
+    asetaKentta('uusiTarjousnro', tiedot.tarjousnro || (pt2 && pt2.tarjousnro));
+    asetaKentta('uusiTyonro', (tiedot.tyonro && tiedot.tyonro !== (tiedot.tarjousnro || (pt2 && pt2.tarjousnro))) ? tiedot.tyonro : '');
     asetaKentta('uusiYhteys', tiedot.yhteys || (ensim && ensim.nimi));
     asetaKentta('uusiOsoite', tiedot.osoite || (pt2 && pt2.osoite));
     var lisat = [];
@@ -941,10 +965,13 @@ async function kasitteleTarjous(t) {
 }
 
 // ── Tarjoukset SharePointista (palvelinfunktiot listaaTarjoukset ja haeTarjousTiedosto) ──
-var spTarjoukset = null;
-function avaaSpTarjoukset() {
+var spTarjoukset = null, spKohde = 'uusi';
+function avaaSpTarjoukset(kohde) {
+  spKohde = kohde === 'vaihto' ? 'vaihto' : 'uusi';
   document.getElementById('spTarjousOverlay').classList.add('open');
-  document.getElementById('spHaku').value = '';
+  // Vaihdossa projektin oma tarjous kuuluu näyttää, joten näytetään kaikki ja haetaan tarjousnumerolla
+  document.getElementById('spNaytaKaikki').checked = spKohde === 'vaihto';
+  document.getElementById('spHaku').value = (spKohde === 'vaihto' && vt && vt.p.tarjousnro) ? String(vt.p.tarjousnro) : '';
   if (spTarjoukset) { piirraSpTarjoukset(); return; }
   document.getElementById('spLista').innerHTML = '<div class="pk-tyhja">Haetaan tarjouksia SharePointista…</div>';
   firebase.app().functions('europe-west1').httpsCallable('listaaTarjoukset')().then(function(r) {
@@ -984,6 +1011,7 @@ function piirraSpTarjoukset() {
 function valitseSpTarjous(i) {
   var t = spTarjoukset[i]; if (!t) return;
   suljeSheet('spTarjousOverlay');
+  if (spKohde === 'vaihto') { vtHaeSp(t); return; }
   var alue = document.getElementById('uploadArea');
   alue.classList.add('has-file');
   alue.innerHTML = '<div>☁️ ' + esc(t.nimi) + '</div><div style="font-size:11px;color:#006CB1;margin-top:4px">Haetaan SharePointista…</div>';
@@ -993,22 +1021,6 @@ function valitseSpTarjous(i) {
   }).catch(function(e) {
     alue.innerHTML = '<div>☁️ ' + esc(t.nimi) + '</div><div style="font-size:11px;color:#ef4444;margin-top:4px">Haku epäonnistui: ' + esc(e.message) + '</div>';
   });
-}
-
-// ── PDF valittu (olemassaoleva projekti) ──
-function pdfValittu2(input) {
-  if (!input.files[0]) return;
-  var file = input.files[0];
-  if (file.size > 900000) { alert('PDF on liian suuri (max ~700KB)'); return; }
-  var reader = new FileReader();
-  reader.onload = function(e) {
-    valittuPdfBase642 = e.target.result.split(',')[1];
-    document.getElementById('uploadArea2').innerHTML =
-      '<div>✅ ' + file.name + '</div><div style="font-size:11px;margin-top:4px">(' + Math.round(file.size/1024) + ' KB)</div>';
-    document.getElementById('uploadArea2').classList.add('has-file');
-    document.getElementById('pdfSaveBtn').style.display = 'block';
-  };
-  reader.readAsDataURL(file);
 }
 
 // ── API-avaimen hallinta ──
@@ -1051,6 +1063,7 @@ function taytaKentat() {
   var kentat = [
     ['uusiTyomaa', tiedot.tyomaa || ''],
     ['uusiTilaaja', tiedot.tilaaja || ''],
+    ['uusiTarjousnro', tiedot.tarjousnro || ''],
     ['uusiTyonro', tiedot.tyonro || ''],
     ['uusiYhteys', tiedot.yhteys || ''],
     ['uusiOsoite', tiedot.osoite || '']
@@ -1105,7 +1118,7 @@ async function lueKaikkiTiedotAIlla(lahde) {
             aiLahdeBlokki(lahde),
             {
               type: 'text',
-              text: 'Lue tästä betonilattiatarjous-PDF:stä kaikki tiedot. Palauta VAIN JSON-muodossa ilman mitään muuta tekstiä tai markdown-merkkejä:\n{\n  "tyomaa": "kohteen nimi ja paikkakunta",\n  "tilaaja": "tilaajan yritysnimi",\n  "tyonro": "työnumero",\n  "yhteys": "tilaajan yhteyshenkilön nimi",\n  "osoite": "kohteen osoite jos mainittu",\n  "hinnat": [\n    {"nimi": "Pos 1a, AP 2", "hinta": 29.30, "yksikko": "m²"},\n    ...\n  ]\n}\nSisällytä KAIKKI hinnat mukaan lukien lisä- ja muutostöiden yksikköhinnat. Jos jokin tieto puuttuu, jätä kenttä tyhjäksi merkkijonona.'
+              text: 'Lue tästä betonilattiatarjous-PDF:stä kaikki tiedot. Palauta VAIN JSON-muodossa ilman mitään muuta tekstiä tai markdown-merkkejä:\n{\n  "tyomaa": "kohteen nimi ja paikkakunta",\n  "tilaaja": "tilaajan yritysnimi",\n  "tarjousnro": "BC Floors Oy:n oma tarjousnumero (esim. Tarjous 675 -> 675)",\n  "tyonro": "TILAAJAN työnumero tai hankenumero, jos mainittu – EI BC Floorsin tarjousnumeroa; tyhjä jos ei mainita",\n  "yhteys": "tilaajan yhteyshenkilön nimi",\n  "osoite": "kohteen osoite jos mainittu",\n  "hinnat": [\n    {"nimi": "Pos 1a, AP 2", "hinta": 29.30, "yksikko": "m²"},\n    ...\n  ]\n}\nSisällytä KAIKKI hinnat mukaan lukien lisä- ja muutostöiden yksikköhinnat. Jos jokin tieto puuttuu, jätä kenttä tyhjäksi merkkijonona.'
             }
           ]
         }]
@@ -1173,7 +1186,7 @@ async function tallennaProjekti() {
   ['toimittaja', 'betoniYhteys', 'toimittajaTyomaanro', 'sirote', 'valihoitoaine', 'jalkihoitoaine', 'polynsidonta'].forEach(function(k) {
     var v = String(lp[k] || '').trim(); if (v) projektinTiedot[k] = v;
   });
-  var nro = String(lp.tarjousnro || '').trim();
+  var nro = (document.getElementById('uusiTarjousnro').value || lp.tarjousnro || '').trim();
   if (!nro && valittuTarjousSP) nro = spTarjousNro(valittuTarjousSP);
   if (nro) projektinTiedot.tarjousnro = nro;
   var yh = (lp.yhteyshenkilot || []).filter(function(y) { return y && String(y.nimi || '').trim(); }).map(function(y) {
@@ -1191,7 +1204,7 @@ async function tallennaProjekti() {
   db.collection('projects').add(projektinTiedot)
     .then(function() {
       suljeSheet('lisaysOverlay');
-      ['uusiTyomaa','uusiTilaaja','uusiTyonro','uusiYhteys','uusiOsoite'].forEach(function(id){
+      ['uusiTyomaa','uusiTilaaja','uusiTarjousnro','uusiTyonro','uusiYhteys','uusiOsoite'].forEach(function(id){
         document.getElementById(id).value = '';
       });
       document.getElementById('uploadArea').innerHTML = '<div>📄 Tai valitse tiedosto koneelta (PDF, Word, Excel)</div><div style="font-size:11px;margin-top:4px;color:#94a3b8">Tarjous tallentuu projektin yhteyteen</div>';
@@ -1232,55 +1245,278 @@ function tallennaManuaalinen() {
     .catch(function(e){ alert('Virhe: ' + e.message); });
 }
 
-// ── Avaa PDF-lataus olemassaolevalle projektille ──
+// ── Tarjouksen lataus / vaihto olemassa olevalle projektille ──
+// Uusi tarjous (PDF, Word, Excel tai SharePoint) luetaan AI:lla, muutokset näytetään esikatselussa
+// (hinnat, perustiedot, keskeneräiset mittakirjat) ja tallennetaan vain valitut. Vanha tarjous jää historiaan.
+var vt = null;
+function vtProjekti(id) {
+  var x = null;
+  if (viimeisinProjektiSnap) viimeisinProjektiSnap.forEach(function(d) { if (d.id === id) x = d.data(); });
+  return x || {};
+}
+function vtNorm(n) { return String(n || '').toLowerCase().replace(/[\s.,:;()\-–]/g, ''); }
+function vtLuku(v) { var n = typeof v === 'number' ? v : parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : null; }
+function vtYks(y) { return String(y || '').replace(/^\s*(€|e|eur|euroa?)\s*\/\s*/i, '').trim(); }
+function vtHinta(h) {
+  var n = vtLuku(h.hinta);
+  return (n == null ? String(h.hinta || '') : n.toLocaleString('fi-FI', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) +
+    (vtYks(h.yksikko) === '%' ? ' %' : ' €' + (vtYks(h.yksikko) ? '/' + vtYks(h.yksikko) : ''));
+}
+function vtPvm(iso) { var d = new Date(iso); return isNaN(d) ? String(iso || '') : d.toLocaleDateString('fi-FI'); }
+
 function avaaLataaPdf(projektinId, projektinNimi) {
-  aktiivisenProjektinId = projektinId;
-  valittuPdfBase642 = null;
-  document.getElementById('pdfSheetTitle').textContent = '📤 Tarjous: ' + projektinNimi;
-  document.getElementById('uploadArea2').innerHTML = '<div>📄 Klikkaa valitaksesi PDF</div><div style="font-size:11px;margin-top:4px;color:#94a3b8">AI lukee hinnat automaattisesti</div>';
-  document.getElementById('uploadArea2').classList.remove('has-file');
+  var p = vtProjekti(projektinId);
+  var onTarjous = !!(p.pdfBase64 || (p.tarjousSharePoint && p.tarjousSharePoint.webUrl));
+  vt = { id: projektinId, p: p, t: null };
+  document.getElementById('pdfSheetTitle').textContent = (onTarjous ? '🔄 Vaihda tarjous: ' : '📤 Lataa tarjous: ') + (projektinNimi || p.tyomaa || '');
+  document.getElementById('vtValinta').style.display = '';
+  var alue = document.getElementById('uploadArea2');
+  alue.classList.remove('has-file');
+  alue.innerHTML = '<div>📄 Tai valitse tiedosto koneelta (PDF, Word, Excel)</div><div style="font-size:11px;margin-top:4px;color:#94a3b8">Näet muutokset ennen tallennusta</div>';
+  document.getElementById('vtEsikatselu').innerHTML = onTarjous
+    ? '<div class="vt-info">Nykyinen tarjous: ' + esc((p.tarjousSharePoint && p.tarjousSharePoint.nimi) || 'PDF Projektipankissa') + (p.pdfLadattu ? ' (' + vtPvm(p.pdfLadattu) + ')' : '') + '. Vanha tarjous ja sen hinnat jäävät projektin historiaan.</div>'
+    : '';
   document.getElementById('pdfSaveBtn').style.display = 'none';
   document.getElementById('pdfOverlay').classList.add('open');
 }
-
-// ── Tallenna PDF olemassaolevaan projektiin ──
-async function tallennaUusiPdf() {
-  if (!valittuPdfBase642 || !aktiivisenProjektinId) return;
-
-  var btn = document.getElementById('pdfSaveBtn');
-  btn.textContent = '🤖 AI lukee hintoja...';
-  btn.disabled = true;
-
-  var paivitys = {
-    pdfBase64: valittuPdfBase642,
-    pdfLadattu: new Date().toISOString()
-  };
-
-  if (!haeApiAvain()) tarkistaApiAvain(); // pyytää avaimen jos sitä ei ole asetettu
-  var hinnat = await lueHinnatAIlla(valittuPdfBase642);
-  var hintojaLuettu = !!(hinnat && hinnat.hinnat && hinnat.hinnat.length > 0);
-  if (hintojaLuettu) {
-    paivitys.tarjousHinnat = hinnat.hinnat;
+function vtTiedostoValittu(input) {
+  var file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  var tyyppi = tarjousTyyppi(file.name);
+  if (!tyyppi) { alert('Valitse PDF-, Word- (.docx) tai Excel (.xlsx) -tiedosto.'); return; }
+  if (file.size > 7 * 1024 * 1024) { alert('Tiedosto on liian suuri (enintään 7 Mt).'); return; }
+  var reader = new FileReader();
+  reader.onload = function(e) { vtKasittele({ nimi: file.name, tyyppi: tyyppi, base64: e.target.result.split(',')[1] }); };
+  reader.readAsDataURL(file);
+}
+function vtHaeSp(t) {
+  var alue = document.getElementById('uploadArea2');
+  alue.classList.add('has-file');
+  alue.innerHTML = '<div>☁️ ' + esc(t.nimi) + '</div><div style="font-size:11px;color:#006CB1;margin-top:4px">Haetaan SharePointista…</div>';
+  firebase.app().functions('europe-west1').httpsCallable('haeTarjousTiedosto')({ id: t.id }).then(function(r) {
+    var d = r.data || {};
+    return vtKasittele({ nimi: d.nimi || t.nimi, tyyppi: tarjousTyyppi(d.nimi || t.nimi), base64: d.base64, webUrl: d.webUrl || t.webUrl, kansio: d.kansio || t.kansio });
+  }).catch(function(e) {
+    alue.innerHTML = '<div>☁️ ' + esc(t.nimi) + '</div><div style="font-size:11px;color:#ef4444;margin-top:4px">Haku epäonnistui: ' + esc(e.message) + '</div>';
+  });
+}
+async function vtKasittele(t) {
+  if (!vt) return;
+  var alue = document.getElementById('uploadArea2');
+  var ikoni = t.tyyppi === 'pdf' ? '📄' : t.tyyppi === 'docx' ? '📝' : '📊';
+  vt.t = t;
+  alue.classList.add('has-file');
+  alue.innerHTML = '<div>' + ikoni + ' ' + esc(t.nimi) + '</div><div style="font-size:11px;color:#006CB1;margin-top:4px">🤖 AI lukee hintoja ja tietoja…</div>';
+  document.getElementById('pdfSaveBtn').style.display = 'none';
+  if (!haeApiAvain()) { tarkistaApiAvain(); if (!haeApiAvain()) { alue.innerHTML += '<div style="font-size:11px;color:#ef4444">API-avain puuttuu</div>'; return; } }
+  try {
+    var lahde = await tarjousLahteeksi(t);
+    var tulokset = await Promise.all([
+      lueKaikkiTiedotAIlla(lahde),
+      aiPerustiedot(lahde).catch(function(e) { console.warn('Perustiedot:', e); return null; }),
+      db.collection('mittakirjat').where('projektiId', '==', vt.id).get().catch(function(e) { console.warn('Mittakirjat:', e); return null; })
+    ]);
+    if (!tulokset[0]) throw new Error(viimeisinAiVirhe || 'AI-luku epäonnistui');
+    vt.tiedot = tulokset[0];
+    vt.pt = tulokset[1] || {};
+    vt.mk = [];
+    if (tulokset[2]) tulokset[2].forEach(function(d) { var x = d.data(); x._id = d.id; vt.mk.push(x); });
+    alue.innerHTML = '<div>✅ ' + ikoni + ' ' + esc(t.nimi) + '</div><div style="font-size:11px;margin-top:4px">Tarkista muutokset alta ja tallenna.</div>';
+    document.getElementById('vtValinta').style.display = 'none';
+    vtPiirra();
+  } catch (e) {
+    console.error('Tarjouksen luku:', e);
+    alue.innerHTML = '<div>' + ikoni + ' ' + esc(t.nimi) + '</div><div style="font-size:11px;color:#ef4444;margin-top:4px">AI-luku epäonnistui: ' + esc(e.message) + '</div>';
   }
-
-  db.collection('projects').doc(aktiivisenProjektinId).update(paivitys)
-    .then(function() {
-      suljeSheet('pdfOverlay');
-      btn.textContent = '🤖 Tallenna + Lue hinnat AI:lla';
-      btn.disabled = false;
-      if (hintojaLuettu) naytaToast('✅ Tarjous tallennettu, ' + paivitys.tarjousHinnat.length + ' hintaa luettu.');
-      else alert('Tarjous tallennettiin, mutta hintoja ei saatu luettua PDF:stä. Mittakirjaan ei tule hintavalikkoa.\n\nSyy: ' + (viimeisinAiVirhe || 'AI ei löytänyt PDF:stä hintoja.') + '\n\nTarkista API-avain (🔑 API) ja yritä Vaihda PDF uudelleen.');
-    })
-    .catch(function(e) {
-      alert('Virhe: ' + e.message);
-      btn.textContent = '🤖 Tallenna + Lue hinnat AI:lla';
-      btn.disabled = false;
-    });
 }
 
-// ── Avaa PDF ──
-// Näytetään sivun omassa katselimessa (iframe) + latausnappi. Pelkkä window.open(blob:) jää
-// tyhjäksi, jos selaimessa on Adobe Acrobat -laajennus, joka ottaa blob-PDF:n haltuunsa.
+// Muutosehdotukset: hinnat, perustiedot, mittakirjat
+function vtMuutokset() {
+  var p = vt.p, vanhat = Array.isArray(p.tarjousHinnat) ? p.tarjousHinnat : [];
+  var uudet = (vt.tiedot.hinnat || []).filter(function(h) { return h && h.nimi && vtLuku(h.hinta) != null; })
+    .map(function(h) { return { nimi: String(h.nimi).trim(), hinta: vtLuku(h.hinta), yksikko: h.yksikko || '' }; });
+  var m = { hinnat: [], ennallaan: 0, tiedot: [], mkPaivita: [], mkVaroitus: [] };
+  var vanhaKartta = {};
+  vanhat.forEach(function(h, i) { vanhaKartta[vtNorm(h.nimi)] = i; });
+  var kaytetyt = {};
+  uudet.forEach(function(u) {
+    var k = vtNorm(u.nimi), i = vanhaKartta[k];
+    if (i === undefined) { m.hinnat.push({ tyyppi: 'uusi', uusi: u, valittu: true }); return; }
+    kaytetyt[i] = true;
+    var v = vanhat[i];
+    if (vtLuku(v.hinta) !== u.hinta || vtYks(v.yksikko) !== vtYks(u.yksikko || v.yksikko)) m.hinnat.push({ tyyppi: 'muutos', vanha: v, uusi: u, i: i, valittu: true });
+    else m.ennallaan++;
+  });
+  vanhat.forEach(function(v, i) { if (!kaytetyt[i]) m.hinnat.push({ tyyppi: 'pois', vanha: v, i: i, valittu: false }); });
+
+  var pt = vt.pt || {}, tt = vt.tiedot || {};
+  [['tarjousnro', 'Tarjousnumero', tt.tarjousnro || pt.tarjousnro], ['tilaaja', 'Tilaaja', tt.tilaaja || pt.tilaaja], ['osoite', 'Osoite', tt.osoite || pt.osoite],
+   ['toimittaja', 'Betonitoimittaja', pt.toimittaja], ['sirote', 'Sirote', pt.sirote], ['valihoitoaine', 'Välihoitoaine', pt.valihoitoaine],
+   ['jalkihoitoaine', 'Jälkihoitoaine', pt.jalkihoitoaine], ['polynsidonta', 'Pölynsidonta', pt.polynsidonta]].forEach(function(r) {
+    var uusi = String(r[2] || '').trim(), vanha = String(p[r[0]] || '').trim();
+    if (!uusi || uusi.toLowerCase() === vanha.toLowerCase()) return;
+    m.tiedot.push({ tyyppi: 'kentta', kentta: r[0], otsikko: r[1], vanha: vanha, uusi: uusi, valittu: !vanha });
+  });
+  var rt = (pt.rakennetyypit || []).filter(function(r) { return r && r.tunnus; });
+  if (rt.length) {
+    var vanhaRt = (p.rakennetyypit || []).map(function(r) { return r.tunnus + '|' + (r.rakenne || '') + '|' + (r.paksuus || ''); }).join(';');
+    var uusiRt = rt.map(function(r) { return r.tunnus + '|' + (r.rakenne || '') + '|' + (r.paksuus || ''); }).join(';');
+    if (vanhaRt !== uusiRt) m.tiedot.push({ tyyppi: 'rakennetyypit', otsikko: 'Rakennetyypit', uusi: rt, vanhaMaara: (p.rakennetyypit || []).length, valittu: !(p.rakennetyypit || []).length });
+  }
+  (pt.lisatiedot || []).filter(function(x) { return x && x.nimi && x.arvo; }).forEach(function(x) {
+    var vanha = (p.lisatiedot || []).filter(function(y) { return vtNorm(y.nimi) === vtNorm(x.nimi); })[0];
+    if (vanha && String(vanha.arvo).trim() === String(x.arvo).trim()) return;
+    m.tiedot.push({ tyyppi: 'lisatieto', otsikko: String(x.nimi).trim(), vanha: vanha ? vanha.arvo : '', uusi: String(x.arvo).trim(), valittu: !vanha });
+  });
+  var henkNimet = {};
+  (p.yhteyshenkilot || []).forEach(function(y) { henkNimet[vtNorm(y.nimi)] = true; });
+  (pt.yhteyshenkilot || []).filter(function(y) { return y && y.nimi && !henkNimet[vtNorm(y.nimi)]; }).forEach(function(y) {
+    m.tiedot.push({ tyyppi: 'henkilo', otsikko: 'Yhteyshenkilö', uusi: y, valittu: !(p.yhteyshenkilot || []).length });
+  });
+
+  // Mittakirjat, joissa on muuttuvia hintoja
+  var muuttuvat = {};
+  m.hinnat.forEach(function(h) { if (h.tyyppi === 'muutos') muuttuvat[vtNorm(h.vanha.nimi)] = true; });
+  (vt.mk || []).forEach(function(x) {
+    var n = (x.rivit || []).filter(function(r) { return muuttuvat[vtNorm(String(r.kuvaus || '').split(' (')[0])]; }).length;
+    if (!n) return;
+    if (x.tila === 'luonnos' || !x.tila) m.mkPaivita.push({ mk: x, riveja: n, valittu: true });
+    else if (x.tila === 'lahetetty') m.mkVaroitus.push({ mk: x, riveja: n });
+  });
+  return m;
+}
+
+function vtPiirra() {
+  var m = vt.m = vtMuutokset();
+  var h = '';
+  // Tiedosto
+  var t = vt.t, pdfMahtuu = t.tyyppi === 'pdf' && t.base64.length * 0.75 <= 700 * 1024;
+  var tiedostoInfo = t.webUrl ? 'Tarjous avautuu jatkossa SharePointista (' + esc(t.nimi) + ').'
+    : pdfMahtuu ? 'PDF tallennetaan projektiin.'
+    : 'Tätä tiedostoa ei voi tallentaa Projektipankkiin (' + (t.tyyppi === 'pdf' ? 'yli 700 kt' : 'Word/Excel') + '). Tallenna se SharePointiin ja valitse sieltä, niin "Avaa tarjous" toimii. Hinnat ja tiedot päivittyvät silti.';
+  var onVanha = !!(vt.p.pdfBase64 || vt.p.tarjousSharePoint || (vt.p.tarjousHinnat || []).length);
+  h += '<div class="vt-' + (t.webUrl || pdfMahtuu ? 'info' : 'varoitus') + '">' + tiedostoInfo + '</div>';
+  if (onVanha) h += '<div class="vt-info">Vanhan tarjouksen tiedot ja hinnat jäävät projektin historiaan.</div>';
+
+  h += '<div class="vt-osio"><div class="vt-otsikko">Hinnat</div>';
+  if (!m.hinnat.length) h += '<div class="vt-info">' + (m.ennallaan ? 'Kaikki ' + m.ennallaan + ' hintaa ovat ennallaan.' : 'Uudesta tarjouksesta ei löytynyt hintoja.') + '</div>';
+  m.hinnat.forEach(function(x, i) {
+    var sis;
+    if (x.tyyppi === 'muutos') sis = '<div class="vt-nimi">' + esc(x.uusi.nimi) + '<span class="vt-merkki vt-m-muutos">muuttuu</span></div><div class="vt-arvo"><span class="vt-vanha">' + esc(vtHinta(x.vanha)) + '</span> → <span class="vt-uusi">' + esc(vtHinta({ hinta: x.uusi.hinta, yksikko: x.uusi.yksikko || x.vanha.yksikko })) + '</span></div>';
+    else if (x.tyyppi === 'uusi') sis = '<div class="vt-nimi">' + esc(x.uusi.nimi) + '<span class="vt-merkki vt-m-uusi">uusi</span></div><div class="vt-arvo">' + esc(vtHinta(x.uusi)) + '</div>';
+    else sis = '<div class="vt-nimi">' + esc(x.vanha.nimi) + '<span class="vt-merkki vt-m-pois">ei uudessa tarjouksessa</span></div><div class="vt-arvo">' + esc(vtHinta(x.vanha)) + ' – rasti poistaa hinnan</div>';
+    h += '<label class="vt-rivi"><input type="checkbox" data-vt="h" data-i="' + i + '"' + (x.valittu ? ' checked' : '') + '><div>' + sis + '</div></label>';
+  });
+  if (m.hinnat.length && m.ennallaan) h += '<div class="vt-info">' + m.ennallaan + ' hintaa ennallaan.</div>';
+  h += '</div>';
+
+  if (m.tiedot.length) {
+    h += '<div class="vt-osio"><div class="vt-otsikko">Perustiedot</div>';
+    m.tiedot.forEach(function(x, i) {
+      var arvo;
+      if (x.tyyppi === 'rakennetyypit') arvo = 'Korvaa ' + (x.vanhaMaara ? x.vanhaMaara + ' nykyistä' : 'tyhjän') + ': ' + esc(x.uusi.map(function(r) { return r.tunnus + (r.paksuus ? ' ' + r.paksuus + ' mm' : ''); }).join(', '));
+      else if (x.tyyppi === 'henkilo') arvo = esc([x.uusi.nimi, x.uusi.rooli, x.uusi.puhelin, x.uusi.email].filter(Boolean).join(' · '));
+      else arvo = (x.vanha ? '<span class="vt-vanha">' + esc(x.vanha) + '</span> → ' : '') + '<span class="vt-uusi">' + esc(x.uusi) + '</span>';
+      h += '<label class="vt-rivi"><input type="checkbox" data-vt="t" data-i="' + i + '"' + (x.valittu ? ' checked' : '') + '><div><div class="vt-nimi">' + esc(x.otsikko) + '</div><div class="vt-arvo">' + arvo + '</div></div></label>';
+    });
+    h += '</div>';
+  }
+
+  if (m.mkPaivita.length || m.mkVaroitus.length) {
+    h += '<div class="vt-osio"><div class="vt-otsikko">Mittakirjat</div>';
+    m.mkPaivita.forEach(function(x, i) {
+      h += '<label class="vt-rivi"><input type="checkbox" data-vt="mk" data-i="' + i + '"' + (x.valittu ? ' checked' : '') + '><div><div class="vt-nimi">Päivitä luonnos ' + esc(x.mk.pvm || '') + '</div><div class="vt-arvo">' + x.riveja + ' riviä uusiin hintoihin</div></div></label>';
+    });
+    m.mkVaroitus.forEach(function(x) {
+      h += '<div class="vt-varoitus">Mittakirja ' + esc(x.mk.pvm || '') + ' on lähetetty asiakkaalle vanhoilla hinnoilla (' + x.riveja + ' riviä) eikä ole vielä allekirjoitettu. Tee tarvittaessa uusi mittakirja.</div>';
+    });
+    h += '</div>';
+  }
+  document.getElementById('vtEsikatselu').innerHTML = h;
+  document.getElementById('pdfSaveBtn').style.display = 'block';
+}
+
+async function vtTallenna() {
+  if (!vt || !vt.m) return;
+  var m = vt.m, p = vt.p, t = vt.t, FV = firebase.firestore.FieldValue;
+  var valittu = function(laji, i) { var el = document.querySelector('#vtEsikatselu input[data-vt="' + laji + '"][data-i="' + i + '"]'); return !!(el && el.checked); };
+  var btn = document.getElementById('pdfSaveBtn');
+  btn.disabled = true; btn.textContent = '⏳ Tallennetaan…';
+  try {
+    // Hinnat: vanhat pohjaksi, valitut muutokset päälle
+    var hinnat = (p.tarjousHinnat || []).map(function(h) { return Object.assign({}, h); });
+    var poistettavat = {};
+    m.hinnat.forEach(function(x, i) {
+      if (!valittu('h', i)) return;
+      if (x.tyyppi === 'muutos') hinnat[x.i] = { nimi: x.uusi.nimi, hinta: x.uusi.hinta, yksikko: x.uusi.yksikko || x.vanha.yksikko || '' };
+      else if (x.tyyppi === 'uusi') hinnat.push({ nimi: x.uusi.nimi, hinta: x.uusi.hinta, yksikko: x.uusi.yksikko || '' });
+      else poistettavat[x.i] = true;
+    });
+    hinnat = hinnat.filter(function(h, i) { return !poistettavat[i]; });
+
+    var nyt = new Date().toISOString();
+    var kayttaja = (firebase.auth().currentUser || {}).email || '';
+    var paivitys = { tarjousHinnat: hinnat, pdfLadattu: nyt, tarjousPaivitetty: nyt };
+    // Vanha tarjous historiaan (tiedot ja hinnat; vanhaa PDF-dataa ei säilytetä dokumenttikoon takia)
+    if (p.pdfBase64 || p.tarjousSharePoint || (p.tarjousHinnat || []).length) {
+      paivitys.tarjousHistoria = FV.arrayUnion({
+        vaihdettu: nyt, vaihtaja: kayttaja,
+        tiedosto: (p.tarjousSharePoint && p.tarjousSharePoint.nimi) || (p.pdfBase64 ? 'PDF Projektipankissa' : ''),
+        webUrl: (p.tarjousSharePoint && p.tarjousSharePoint.webUrl) || '',
+        ladattu: p.pdfLadattu || '', tarjousnro: p.tarjousnro || '',
+        hinnat: p.tarjousHinnat || []
+      });
+    }
+    // Tiedosto
+    var pdfMahtuu = t.tyyppi === 'pdf' && t.base64.length * 0.75 <= 700 * 1024;
+    paivitys.pdfBase64 = pdfMahtuu ? t.base64 : FV.delete();
+    paivitys.tarjousSharePoint = t.webUrl ? { nimi: t.nimi, webUrl: t.webUrl, kansio: t.kansio || '' } : FV.delete();
+    // Perustiedot
+    m.tiedot.forEach(function(x, i) {
+      if (!valittu('t', i)) return;
+      if (x.tyyppi === 'kentta') paivitys[x.kentta] = x.uusi;
+      else if (x.tyyppi === 'rakennetyypit') paivitys.rakennetyypit = x.uusi.map(function(r) { return { tunnus: String(r.tunnus).trim(), rakenne: String(r.rakenne || '').trim(), paksuus: vtLuku(r.paksuus) }; });
+      else if (x.tyyppi === 'lisatieto') {
+        var lt = (paivitys.lisatiedot || (p.lisatiedot || []).map(function(y) { return Object.assign({}, y); }));
+        var j = -1; lt.forEach(function(y, k) { if (vtNorm(y.nimi) === vtNorm(x.otsikko)) j = k; });
+        if (j >= 0) lt[j] = { nimi: lt[j].nimi, arvo: x.uusi }; else lt.push({ nimi: x.otsikko, arvo: x.uusi });
+        paivitys.lisatiedot = lt;
+      } else if (x.tyyppi === 'henkilo') {
+        var yh = (paivitys.yhteyshenkilot || (p.yhteyshenkilot || []).slice());
+        yh.push({ rooli: x.uusi.rooli || '', nimi: x.uusi.nimi, puhelin: x.uusi.puhelin || '', email: x.uusi.email || '' });
+        paivitys.yhteyshenkilot = yh;
+        if (!p.yhteys) paivitys.yhteys = yh[0].nimi;
+      }
+    });
+    await db.collection('projects').doc(vt.id).update(paivitys);
+
+    // Luonnosmittakirjat uusiin hintoihin (sama kuvausmuoto kuin mitta.html: "nimi (12.00 €/m²)")
+    var uusiHinta = {};
+    m.hinnat.forEach(function(x, i) { if (x.tyyppi === 'muutos' && valittu('h', i)) uusiHinta[vtNorm(x.vanha.nimi)] = hinnat.filter(function(h) { return vtNorm(h.nimi) === vtNorm(x.uusi.nimi); })[0]; });
+    var mkPaivitetty = 0;
+    for (var i = 0; i < m.mkPaivita.length; i++) {
+      if (!valittu('mk', i)) continue;
+      var mk = m.mkPaivita[i].mk;
+      var rivit = (mk.rivit || []).map(function(r) {
+        var h = uusiHinta[vtNorm(String(r.kuvaus || '').split(' (')[0])];
+        if (!h) return r;
+        var yks = vtYks(h.yksikko) || 'm²';
+        return Object.assign({}, r, { kuvaus: h.nimi + ' (' + Number(h.hinta).toFixed(2) + ' €/' + yks + ')', hinta: String(h.hinta) });
+      });
+      await db.collection('mittakirjat').doc(mk._id).update({ rivit: rivit });
+      mkPaivitetty++;
+    }
+    suljeSheet('pdfOverlay');
+    var muutettu = m.hinnat.filter(function(x, i) { return valittu('h', i); }).length;
+    naytaToast('✅ Tarjous vaihdettu' + (muutettu ? ', ' + muutettu + ' hintamuutosta' : '') + (mkPaivitetty ? ', ' + mkPaivitetty + ' luonnosta päivitetty' : ''));
+  } catch (e) {
+    alert('Tallennus epäonnistui: ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '💾 Tallenna valitut muutokset';
+  }
+}
+
 function avaaPdf(projektinId) {
   db.collection('projects').doc(projektinId).get().then(function(doc) {
     if (!doc.exists || !doc.data().pdfBase64) return;
@@ -1423,7 +1659,7 @@ function korttiHtml(id, p) {
   var nimi = p.tyomaa || '(nimetön projekti)';
   var auki = !!avoimetKortit[id];
   var h = '';
-  var haku = ((p.tyomaa || '') + ' ' + (p.tilaaja || '') + ' ' + (p.tyonro || '') + ' ' + (p.yhteys || '')).toLowerCase();
+  var haku = ((p.tyomaa || '') + ' ' + (p.tilaaja || '') + ' ' + (p.tarjousnro || '') + ' ' + (p.tyonro || '') + ' ' + (p.yhteys || '')).toLowerCase();
   h += '<div class="proj-card" id="proj-' + id + '" data-haku="' + esc(haku) + '" data-odottaa="0">';
 
   // Otsikko
@@ -1432,7 +1668,8 @@ function korttiHtml(id, p) {
   h += '<button type="button" class="pk-toggle" data-act="toggle" data-id="' + id + '" aria-expanded="' + (auki ? 'true' : 'false') + '">' + ICON_CHEV + '<span class="pk-name">' + esc(nimi) + '</span></button>';
   var alarivi = [];
   if (p.tilaaja) alarivi.push(esc(p.tilaaja));
-  if (p.tyonro) alarivi.push('Työnro ' + esc(p.tyonro));
+  if (p.tarjousnro) alarivi.push('Tarjous ' + esc(p.tarjousnro));
+  if (p.tyonro) alarivi.push('Tilaajan työnro ' + esc(p.tyonro));
   if (alarivi.length) h += '<div class="pk-sub">' + alarivi.join(' · ') + '</div>';
   h += '</div>';
 
@@ -1464,7 +1701,7 @@ function korttiHtml(id, p) {
   h += '<div class="pk-menu" role="menu">';
   h += '<button type="button" role="menuitem" data-act="tiedot" data-id="' + id + '">Projektin tiedot</button>';
   h += '<button type="button" role="menuitem" data-act="betonointi" data-id="' + id + '">Betonointipöytäkirja</button>';
-  if (p.pdfBase64) h += '<button type="button" role="menuitem" data-act="lataaPdf" data-id="' + id + '" data-nimi="' + esc(p.tyomaa || '') + '">Vaihda tarjous-PDF</button>';
+  if (p.pdfBase64 || (p.tarjousSharePoint && p.tarjousSharePoint.webUrl)) h += '<button type="button" role="menuitem" data-act="lataaPdf" data-id="' + id + '" data-nimi="' + esc(p.tyomaa || '') + '">Vaihda tarjous</button>';
   if (p.arkistoitu) {
     h += '<button type="button" role="menuitem" data-act="palauta" data-id="' + id + '" data-nimi="' + esc(p.tyomaa || '') + '">Palauta arkistosta</button>';
   } else {
@@ -2453,11 +2690,17 @@ function luoMittakirjaPDF(d) {
   otsikko();
 
   // Perustiedot
+  // Tarjousnumero: mittakirjalta tai (vanhat mittakirjat) projektilta
+  var tarjNro = d.tarjousnro;
+  if (!tarjNro && d.projektiId && viimeisinProjektiSnap) {
+    viimeisinProjektiSnap.forEach(function(pd) { if (pd.id === d.projektiId) tarjNro = pd.data().tarjousnro || ''; });
+  }
   var tiedot = [
-    { label: 'Tilaaja', value: d.tilaaja || d.tilaaja_txt || '—', w: 52 },
-    { label: 'Työmaa / Kohde', value: d.tyomaa || '—', w: 70 },
-    { label: 'Työ nro', value: d.tyonro || '—', w: 28 },
-    { label: 'Päiväys', value: pvmFi(d.pvm) || '—', w: 32 }
+    { label: 'Tilaaja', value: d.tilaaja || d.tilaaja_txt || '—', w: 46 },
+    { label: 'Työmaa / Kohde', value: d.tyomaa || '—', w: 62 },
+    { label: 'Tarjous nro', value: tarjNro || '—', w: 22 },
+    { label: 'Tilaajan työ nro', value: (d.tyonro && !(!('tarjousnro' in d) && d.tyonro === tarjNro)) ? d.tyonro : '—', w: 26 },
+    { label: 'Päiväys', value: pvmFi(d.pvm) || '—', w: 26 }
   ];
   osioOtsikko('Perustiedot');
   var x = ML, maxRivit = 1;

@@ -308,7 +308,8 @@
       <div class="hero-grid">
         <div class="hero-item"><div class="lbl">Tilaaja</div><div class="val" id="vTilaaja">—</div></div>
         <div class="hero-item"><div class="lbl">Työmaa / Kohde</div><div class="val" id="vTyomaa">—</div></div>
-        <div class="hero-item"><div class="lbl">Työ nro</div><div class="val" id="vTyonro">—</div></div>
+        <div class="hero-item" id="vTarjousnroItem" style="display:none"><div class="lbl">Tarjous nro</div><div class="val" id="vTarjousnro">—</div></div>
+        <div class="hero-item"><div class="lbl" id="vTyonroLbl">Tilaajan työ nro</div><div class="val" id="vTyonro">—</div></div>
         <div class="hero-item"><div class="lbl">Päiväys</div><div class="val" id="vPvm">—</div></div>
       </div>
     </div>
@@ -495,6 +496,13 @@ function naytaData(data) {
   document.getElementById('vTilaaja').textContent = data.tilaaja || data.tilaaja_txt || '—';
   document.getElementById('vTyomaa').textContent  = data.tyomaa  || '—';
   document.getElementById('vTyonro').textContent  = data.tyonro  || '—';
+  if (data.tarjousnro) {
+    document.getElementById('vTarjousnro').textContent = data.tarjousnro;
+    document.getElementById('vTarjousnroItem').style.display = '';
+  } else if (!('tarjousnro' in data)) {
+    // Vanha mittakirja (ennen erillistä tarjousnumeroa): kentässä voi olla kumpi tahansa numero
+    document.getElementById('vTyonroLbl').textContent = 'Työ nro';
+  }
   document.getElementById('vPvm').textContent     = fiPvm(data.pvm) || '—';
 
   // Viesti
