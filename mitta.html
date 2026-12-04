@@ -569,6 +569,12 @@ function valmistaTulostusTekstit() {
 window.addEventListener('beforeprint', function() {
   valmistaTulostusTekstit();
   markEmptyRows();
+  // PDF-tallennuksen tiedostonimi = sivun otsikko: "Mittakirja <kohde> <pp.kk.vvvv>"
+  var kohde = (document.getElementById('tyomaa') || {}).value || '';
+  var pvmEl = document.getElementById('pvm');
+  var pvm = pvmEl ? (pvmEl.getAttribute('data-fi') || pvmEl.value.split('-').reverse().join('.')) : '';
+  var nimi = ('Mittakirja ' + kohde + (pvm ? ' ' + pvm : '')).replace(/[\\/:*?"<>|#%]+/g, '_').replace(/\s+/g, ' ').trim();
+  if (kohde) document.title = nimi;
 });
 
 document.addEventListener('DOMContentLoaded', function() {

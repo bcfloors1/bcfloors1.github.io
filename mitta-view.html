@@ -670,6 +670,10 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('mainView').style.display = 'block';
     window._mkData = doc.data();
     naytaData(doc.data());
+    // Tulostus/PDF-tallennus käyttää sivun otsikkoa tiedostonimenä (sama muoto kuin SharePointissa)
+    var dt = doc.data();
+    var nimi = ('Mittakirja ' + (dt.tyomaa || dt.tilaaja || '') + (dt.pvm ? ' ' + fiPvm(dt.pvm) : '')).replace(/[\\/:*?"<>|#%]+/g, '_').replace(/\s+/g, ' ').trim();
+    if (nimi) document.title = nimi;
     initCanvas();
   }).catch(function(e) {
     document.getElementById('loadingView').style.display = 'none';
