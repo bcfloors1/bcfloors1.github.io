@@ -300,6 +300,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
     <div class="bcf-topbar-sub" style="color:rgba(255,255,255,0.7);font-size:10px;">Projektipankki</div>
   </div>
   <div class="bcf-topbar-right">
+    <a href="kalenteri.html" class="bcf-btn bcf-btn-ghost bcf-btn-sm" title="Tuotantokalenteri">&#128197; <span class="ah-teksti">Kalenteri</span></a>
     <button onclick="avaaAlihankkijat()" class="bcf-btn bcf-btn-ghost bcf-btn-sm" title="Alihankkijarekisteri">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
       <span class="ah-teksti">Alihankkijat</span>
@@ -1645,7 +1646,7 @@ function korttiHtml(id, p) {
   var onTarjous = !!(p.pdfBase64 || (p.tarjousSharePoint && p.tarjousSharePoint.webUrl));
   if (!onTarjous) h += '<span class="pk-chip pk-chip-none">Ei tarjousta</span>';
   h += '<span class="pk-chip pk-chip-tanaan" data-chip="tanaan" data-act="avaaTab" data-id="' + id + '" data-tab="valut" hidden>Valu tänään</span>';
-  h += '<span class="pk-chip pk-chip-tuleva" data-chip="tuleva" data-act="avaaTab" data-id="' + id + '" data-tab="valut" hidden></span>';
+  h += '<span class="pk-chip pk-chip-tuleva" data-chip="tuleva" data-act="kalenteriin" data-id="' + id + '" title="Avaa kalenteri siltä viikolta" hidden></span>';
   h += '<span class="pk-chip" data-chip="valu" data-act="avaaTab" data-id="' + id + '" data-tab="valut" hidden></span>';
   h += '<span class="pk-chip" data-chip="mk" data-act="avaaTab" data-id="' + id + '" data-tab="mk" hidden></span>';
   h += '<span class="pk-chip" data-chip="tark" data-act="avaaTab" data-id="' + id + '" data-tab="tark" hidden></span>';
@@ -1825,7 +1826,8 @@ function paivitaKortti(id) {
     var tanaan = valuTanaan();
     nayttoMerkki(chip('tanaan'), valut.some(function(v) { return v.pvm === tanaan; }) ? 1 : 0, 'Valu tänään');
     var seur = valut.filter(valuTuleva).map(function(v) { return v.pvm; }).sort()[0];
-    nayttoMerkki(chip('tuleva'), seur ? 1 : 0, seur ? 'Seuraava valu ' + valuPvmFi(seur) : '');
+    nayttoMerkki(chip('tuleva'), seur ? 1 : 0, seur ? '📅 Seuraava valu ' + valuPvmFi(seur) : '');
+    if (chip('tuleva')) chip('tuleva').dataset.pvm = seur || '';
     pkTabLuku(kortti, 'valut', valut.length);
     // Tehdyt ja tämän päivän valut ensin (uusin ensin), tulevat varaukset omana ryhmänään (lähin ensin)
     var tehdyt = valut.filter(function(v) { return !valuTuleva(v); });
@@ -1906,6 +1908,7 @@ document.addEventListener('click', function(e) {
   }
   suljeValikot();
   if (act === 'toggle') toggleKortti(id);
+  else if (act === 'kalenteriin') window.location.href = 'kalenteri.html' + (el.dataset.pvm ? '?pvm=' + encodeURIComponent(el.dataset.pvm) : '');
   else if (act === 'tab') vaihdaValilehti(id, el.dataset.tab);
   else if (act === 'avaaTab') { toggleKortti(id, true); vaihdaValilehti(id, el.dataset.tab); }
   else if (act === 'naytaKaikki') { pkKaikki[id + ':' + el.dataset.lista] = el.dataset.kaikki === '1'; paivitaKortti(id); }
