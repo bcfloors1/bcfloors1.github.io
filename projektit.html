@@ -14,6 +14,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#f8fafc;color:#1e293
 .hdr-sub{color:rgba(255,255,255,.6);font-size:10px;margin-top:1px;}
 .content{padding:6px 16px 220px;max-width:1100px;margin:0 auto;}
 #irrTarkastuksetOsio,#irrallisetOsio{max-width:1100px;margin-left:auto;margin-right:auto;}
+.irr-siirto{width:100%;margin-top:8px;font-size:12px;padding:6px 8px;border:1px solid #93c5fd;border-radius:6px;background:white;color:#0b4a8f;font-family:inherit;}
 .proj-card{background:white;border-radius:12px;border:1px solid #e2e8f0;margin-bottom:10px;overflow:visible;box-shadow:0 1px 4px rgba(0,0,0,.06);}
 .proj-main{padding:12px 14px;}
 .proj-name{font-size:14px;font-weight:700;color:#1e293b;margin-bottom:2px;}
@@ -136,6 +137,20 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .pk-chip-none{background:#f1f5f9;color:#64748b;}
 .pk-chip-wait{background:#fff4d6;color:#7a4b00;}
 .pk-chip-draft{background:#f1f5f9;color:#475569;}
+.pk-chip-tanaan{background:#fde68a;color:#78350f;}
+.pk-chip-tuleva{background:#e0f2fe;color:#075985;}
+.pk-chip[hidden]{display:none;}
+.proj-card:not(.auki) .pk-vain-auki{display:none;}
+.pk-head{cursor:pointer;}
+.pk-head .pk-chips,.pk-head .pk-actions{cursor:default;}
+@media (max-width:560px){
+  .pk-head{display:grid;grid-template-columns:1fr auto;gap:8px 10px;align-items:start;}
+  .pk-head .pk-title{grid-column:1;grid-row:1;}
+  .pk-head .pk-actions{grid-column:2;grid-row:1;flex-wrap:nowrap;}
+  .pk-head .pk-chips{grid-column:1 / -1;grid-row:2;}
+  .pk-head .pk-chips:not(:has(.pk-chip:not([hidden]))){display:none;}
+  .proj-card.auki .pk-head .pk-actions{grid-column:1 / -1;grid-row:3;}
+}
 /* Valut ja alihankkijan kuittaukset */
 .valu-badge{display:inline-flex;align-items:center;font-size:11px;font-weight:600;padding:3px 9px;border-radius:12px;}
 .valu-odottaa{background:#f1f5f9;color:#475569;}
@@ -474,6 +489,11 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 
 
 var projektiNimet = {};
+var kaikkiProjektiNimet = {}; // myös arkistoidut (siirto projektille)
+function siirtoValinnat() {
+  return Object.keys(kaikkiProjektiNimet).sort(function(a, b) { return kaikkiProjektiNimet[a].localeCompare(kaikkiProjektiNimet[b], 'fi'); })
+    .map(function(id) { return '<option value="' + id + '">' + esc(kaikkiProjektiNimet[id]) + '</option>'; }).join('');
+}
 
 // ── Yhteinen tarkastusrivi (projektikortti + irralliset) ──
 function tarkastusRiviHtml(doc, projektinId) {
@@ -495,10 +515,7 @@ function tarkastusRiviHtml(doc, projektinId) {
   html += '<button class="tark-pdf-btn" onclick="poistaTarkastus(&quot;' + doc.id + '&quot;, &quot;' + (projektinId || '') + '&quot;)" style="background:#ef4444">🗑</button>';
   html += '</div></div>';
   if (!projektinId) {
-    var opts = '<option value="">Siirrä projektille…</option>';
-    Object.keys(projektiNimet).sort(function(a, b) { return projektiNimet[a].localeCompare(projektiNimet[b], 'fi'); }).forEach(function(id) {
-      opts += '<option value="' + id + '">' + projektiNimet[id].replace(/</g, '&lt;') + '</option>';
-    });
+    var opts = '<option value="">Siirrä projektille…</option>' + siirtoValinnat();
     html += '<select onchange="siirraTarkastus(&quot;' + doc.id + '&quot;, this)" style="width:100%;font-size:12px;padding:5px 8px;border:1px solid #86efac;border-radius:6px;background:white;color:#15803d;font-family:inherit;">' + opts + '</select>';
   }
   if (t.kuvat && t.kuvat.length > 0) {
@@ -516,7 +533,7 @@ function tarkastusRiviHtml(doc, projektinId) {
 function siirraTarkastus(tarkastusId, selectEl) {
   var projektiId = selectEl.value;
   if (!projektiId) return;
-  var nimi = projektiNimet[projektiId] || '';
+  var nimi = kaikkiProjektiNimet[projektiId] || projektiNimet[projektiId] || '';
   if (!confirm('Siirretäänkö tarkastus projektille "' + nimi + '"?')) { selectEl.value = ''; return; }
   selectEl.disabled = true;
   db.collection('raudoitustarkastukset').doc(tarkastusId).update({ projektiId: projektiId })
@@ -568,9 +585,6 @@ function lataaProjektinTarkastukset(projektinId) {
       paivitaKortti(projektinId);
     });
 }
-// Vanha nimi säilytetty: lataa projektin tarkastukset uudelleen
-function toggleTarkastukset(projektinId) { lataaProjektinTarkastukset(projektinId); }
-
 // ── Lataa vanha tarkastus PDF:nä suoraan ──
 function lataaVanhaPDF(tarkastusId) {
   var btn = event.target;
@@ -828,12 +842,6 @@ function poistaTarkastus(tarkastusId, projektinId) {
     });
 }
 
-// ── Toggle tarjoushinnat ──
-function toggleHinnat(id) {
-  var el = document.getElementById('hinnat-' + id);
-  if (el) el.classList.toggle('auki');
-}
-
 // ── Avaa valunaloituspöytäkirja projektin kanssa ──
 function avaaValunaloitus(projektinId) {
   window.location.href = 'valunaloituspoytakirja.html?projekti=' + projektinId;
@@ -1057,33 +1065,6 @@ function tarkistaApiAvain() {
   return true;
 }
 
-// ── Täyttää kentät AI:n lukemilla tiedoilla ──
-function taytaKentat() {
-  var tiedot = window._aiTiedot;
-  if (!tiedot) return;
-  var kentat = [
-    ['uusiTyomaa', tiedot.tyomaa || ''],
-    ['uusiTilaaja', tiedot.tilaaja || ''],
-    ['uusiTarjousnro', tiedot.tarjousnro || ''],
-    ['uusiTyonro', tiedot.tyonro || ''],
-    ['uusiYhteys', tiedot.yhteys || ''],
-    ['uusiOsoite', tiedot.osoite || '']
-  ];
-  kentat.forEach(function(pari) {
-    var el = document.getElementById(pari[0]);
-    if (!el) return;
-    // Korvaa elementti kokonaan uudella jolla on arvo suoraan
-    var uusi = document.createElement('input');
-    uusi.type = 'text';
-    uusi.id = pari[0];
-    uusi.style.cssText = el.style.cssText;
-    uusi.className = el.className;
-    uusi.defaultValue = pari[1];
-    uusi.value = pari[1];
-    el.parentNode.replaceChild(uusi, el);
-  });
-}
-
 // ── Siivoa AI:n palauttamat hinnat: hinta aina numeroksi, tyhjät pois ──
 function siistiHinnat(arr) {
   if (!Array.isArray(arr)) return [];
@@ -1221,29 +1202,6 @@ async function tallennaProjekti() {
       btn.textContent = '💾 Tallenna projekti';
       btn.disabled = false;
     });
-}
-
-// ── Tallenna manuaalisesti (ilman PDF) ──
-function tallennaManuaalinen() {
-  var tyomaa = document.getElementById('uusiTyomaa2').value.trim();
-  if (!tyomaa) { alert('Kirjoita projektin nimi'); return; }
-  var tiedot = {
-    tyomaa: tyomaa,
-    tilaaja: document.getElementById('uusiTilaaja2').value.trim(),
-    tyonro: document.getElementById('uusiTyonro2').value.trim(),
-    yhteys: document.getElementById('uusiYhteys2').value.trim(),
-    osoite: document.getElementById('uusiOsoite2').value.trim(),
-    luotu: new Date().toISOString()
-  };
-  db.collection('projects').add(tiedot)
-    .then(function() {
-      suljeSheet('lisaysOverlay');
-      ['uusiTyomaa2','uusiTilaaja2','uusiTyonro2','uusiYhteys2','uusiOsoite2'].forEach(function(id){ document.getElementById(id).value=''; });
-      document.getElementById('vaihe1').style.display = 'block';
-      document.getElementById('vaihe4').style.display = 'none';
-      naytaToast('✅ Projekti tallennettu!');
-    })
-    .catch(function(e){ alert('Virhe: ' + e.message); });
 }
 
 // ── Tarjouksen lataus / vaihto olemassa olevalle projektille ──
@@ -1668,7 +1626,7 @@ function korttiHtml(id, p) {
   var auki = !!avoimetKortit[id];
   var h = '';
   var haku = ((p.tyomaa || '') + ' ' + (p.tilaaja || '') + ' ' + (p.tarjousnro || '') + ' ' + (p.tyonro || '') + ' ' + (p.yhteys || '')).toLowerCase();
-  h += '<div class="proj-card" id="proj-' + id + '" data-haku="' + esc(haku) + '" data-odottaa="0">';
+  h += '<div class="proj-card' + (auki ? ' auki' : '') + '" id="proj-' + id + '" data-haku="' + esc(haku) + '" data-odottaa="0">';
 
   // Otsikko
   h += '<div class="pk-head">';
@@ -1683,11 +1641,15 @@ function korttiHtml(id, p) {
 
   // Tilamerkit
   h += '<div class="pk-chips">';
-  h += p.pdfBase64 ? '<span class="pk-chip pk-chip-ok">Tarjous ✓</span>' : '<span class="pk-chip pk-chip-none">Ei tarjousta</span>';
-  h += '<span class="pk-chip" data-chip="mk" data-act="avaaTab" data-id="' + id + '" data-tab="mk">Mittakirjat …</span>';
-  h += '<span class="pk-chip" data-chip="tark" data-act="avaaTab" data-id="' + id + '" data-tab="tark">Tarkastukset …</span>';
-  h += '<span class="pk-chip" data-chip="dok" data-act="avaaTab" data-id="' + id + '" data-tab="dok">Dokumentit …</span>';
-  h += '<span class="pk-chip" data-chip="valu" data-act="avaaTab" data-id="' + id + '" data-tab="valut">Valut …</span>';
+  // Vain olennaiset merkit: tarjous puuttuu, tilat ja määrät (nollat piilossa)
+  var onTarjous = !!(p.pdfBase64 || (p.tarjousSharePoint && p.tarjousSharePoint.webUrl));
+  if (!onTarjous) h += '<span class="pk-chip pk-chip-none">Ei tarjousta</span>';
+  h += '<span class="pk-chip pk-chip-tanaan" data-chip="tanaan" data-act="avaaTab" data-id="' + id + '" data-tab="valut" hidden>Valu tänään</span>';
+  h += '<span class="pk-chip pk-chip-tuleva" data-chip="tuleva" data-act="avaaTab" data-id="' + id + '" data-tab="valut" hidden></span>';
+  h += '<span class="pk-chip" data-chip="valu" data-act="avaaTab" data-id="' + id + '" data-tab="valut" hidden></span>';
+  h += '<span class="pk-chip" data-chip="mk" data-act="avaaTab" data-id="' + id + '" data-tab="mk" hidden></span>';
+  h += '<span class="pk-chip" data-chip="tark" data-act="avaaTab" data-id="' + id + '" data-tab="tark" hidden></span>';
+  h += '<span class="pk-chip" data-chip="dok" data-act="avaaTab" data-id="' + id + '" data-tab="dok" hidden></span>';
   h += '<span class="pk-chip pk-chip-wait" data-chip="wait" data-act="avaaTab" data-id="' + id + '" data-tab="mk" hidden>Odottaa allekirjoitusta</span>';
   h += '<span class="pk-chip pk-chip-draft" data-chip="draft" data-act="avaaTab" data-id="' + id + '" data-tab="mk" hidden>Luonnos</span>';
   h += '</div>';
@@ -1695,18 +1657,19 @@ function korttiHtml(id, p) {
   // Päätoiminnot
   h += '<div class="pk-actions">';
   if (p.pdfBase64) {
-    h += '<button type="button" class="pk-btn pk-btn-outline" data-act="avaaPdf" data-id="' + id + '">' + ICON_DOC + ' Avaa tarjous</button>';
+    h += '<button type="button" class="pk-btn pk-btn-outline pk-vain-auki" data-act="avaaPdf" data-id="' + id + '">' + ICON_DOC + ' Avaa tarjous</button>';
   } else if (p.tarjousSharePoint && p.tarjousSharePoint.webUrl) {
-    h += '<a class="pk-btn pk-btn-outline" href="' + esc(p.tarjousSharePoint.webUrl) + '" target="_blank" rel="noopener" style="text-decoration:none">' + ICON_DOC + ' Avaa tarjous</a>';
+    h += '<a class="pk-btn pk-btn-outline pk-vain-auki" href="' + esc(p.tarjousSharePoint.webUrl) + '" target="_blank" rel="noopener" style="text-decoration:none">' + ICON_DOC + ' Avaa tarjous</a>';
   } else {
-    h += '<button type="button" class="pk-btn pk-btn-outline" data-act="lataaPdf" data-id="' + id + '" data-nimi="' + esc(p.tyomaa || '') + '">' + ICON_UPLOAD + ' Lataa tarjous</button>';
+    h += '<button type="button" class="pk-btn pk-btn-outline pk-vain-auki" data-act="lataaPdf" data-id="' + id + '" data-nimi="' + esc(p.tyomaa || '') + '">' + ICON_UPLOAD + ' Lataa tarjous</button>';
   }
-  h += '<button type="button" class="pk-btn pk-btn-primary" data-act="uusiMk" data-id="' + id + '">' + ICON_PLUS + ' Mittakirja</button>';
-  h += '<button type="button" class="pk-btn pk-btn-primary" data-act="uusiTark" data-id="' + id + '">' + ICON_PLUS + ' Tarkastus</button>';
-  h += '<button type="button" class="pk-btn pk-btn-primary" data-act="uusiValu" data-id="' + id + '">' + ICON_PLUS + ' Valu</button>';
   h += '<div class="pk-menu-wrap">';
   h += '<button type="button" class="pk-btn pk-btn-icon" data-act="menu" data-id="' + id + '" aria-label="Lisää toimintoja" aria-haspopup="true" aria-expanded="false">' + ICON_DOTS + '</button>';
   h += '<div class="pk-menu" role="menu">';
+  h += '<button type="button" role="menuitem" data-act="uusiValu" data-id="' + id + '">+ Uusi valu</button>';
+  h += '<button type="button" role="menuitem" data-act="uusiMk" data-id="' + id + '">+ Uusi mittakirja</button>';
+  h += '<button type="button" role="menuitem" data-act="uusiTark" data-id="' + id + '">+ Uusi tarkastus</button>';
+  h += '<div class="pk-menu-sep"></div>';
   h += '<button type="button" role="menuitem" data-act="tiedot" data-id="' + id + '">Projektin tiedot</button>';
   h += '<button type="button" role="menuitem" data-act="betonointi" data-id="' + id + '">Betonointipöytäkirja</button>';
   if (p.pdfBase64 || (p.tarjousSharePoint && p.tarjousSharePoint.webUrl)) h += '<button type="button" role="menuitem" data-act="lataaPdf" data-id="' + id + '" data-nimi="' + esc(p.tyomaa || '') + '">Vaihda tarjous</button>';
@@ -1765,9 +1728,10 @@ function renderProjektit(snap) {
 
   var html = '';
   var naytettavat = [];
-  projektiNimet = {};
+  projektiNimet = {}; kaikkiProjektiNimet = {};
   snap.forEach(function(doc) {
     if (!doc.data().arkistoitu) projektiNimet[doc.id] = doc.data().tyomaa || doc.id;
+    kaikkiProjektiNimet[doc.id] = (doc.data().tyomaa || doc.id) + (doc.data().arkistoitu ? ' (arkistoitu)' : '');
   });
   snap.forEach(function(doc) {
     var p = doc.data();
@@ -1793,6 +1757,8 @@ function renderProjektit(snap) {
   kohdistaProjektiin();
 }
 
+function nayttoMerkki(el, n, teksti) { if (!el) return; el.textContent = teksti; el.hidden = !n; }
+
 // ── Päivitä yhden kortin merkit ja listat välimuistin tiedoista ──
 function paivitaKortti(id) {
   var kortti = document.getElementById('proj-' + id);
@@ -1806,7 +1772,7 @@ function paivitaKortti(id) {
   // Mittakirjat
   var mkEl = document.getElementById('mk-lista-' + id);
   if (mk) {
-    chip('mk').textContent = 'Mittakirjat ' + mk.length;
+    nayttoMerkki(chip('mk'), mk.length, 'Mittakirjat ' + mk.length);
     var odottaa = mk.some(function(m) { return m.tila === 'lahetetty'; });
     var luonnos = mk.some(function(m) { return m.tila !== 'lahetetty' && m.tila !== 'allekirjoitettu' && m.tila !== 'mitatoity'; });
     chip('wait').hidden = !odottaa;
@@ -1819,18 +1785,18 @@ function paivitaKortti(id) {
   // Tarkastukset
   var tEl = document.getElementById('tarkastukset-' + id);
   if (Array.isArray(tark)) {
-    chip('tark').textContent = 'Tarkastukset ' + tark.length;
+    nayttoMerkki(chip('tark'), tark.length, 'Tarkastukset ' + tark.length);
     pkTabLuku(kortti, 'tark', tark.length);
     if (tEl) tEl.innerHTML = pkLyhyt(id, 'tark', tark.map(function(d) { return tarkastusRiviHtml(d, id); }), 'Ei tarkastuksia vielä.');
   } else if (tark && tark.virhe) {
-    chip('tark').textContent = 'Tarkastukset ?';
+    nayttoMerkki(chip('tark'), 1, 'Tarkastukset ?');
     if (tEl) tEl.innerHTML = '<div class="pk-tyhja" style="color:#dc2626">Virhe: ' + esc(tark.virhe) + '</div>';
   }
 
   // Dokumentit
   var dEl = document.getElementById('dokumentit-' + id);
   if (Array.isArray(dok)) {
-    chip('dok').textContent = 'Dokumentit ' + dok.length;
+    nayttoMerkki(chip('dok'), dok.length, 'Dokumentit ' + dok.length);
     pkTabLuku(kortti, 'dok', dok.length);
     if (dEl) {
       dEl.innerHTML = pkLyhyt(id, 'dok', dok.map(function(x) {
@@ -1848,14 +1814,18 @@ function paivitaKortti(id) {
       }), 'Ei dokumentteja vielä.');
     }
   } else if (dok && dok.virhe) {
-    chip('dok').textContent = 'Dokumentit ?';
+    nayttoMerkki(chip('dok'), 1, 'Dokumentit ?');
     if (dEl) dEl.innerHTML = '<div class="pk-tyhja" style="color:#dc2626">Virhe: ' + esc(dok.virhe) + '</div>';
   }
   // Valut
   var valut = valuCache[id];
   var vEl = document.getElementById('valut-' + id);
   if (Array.isArray(valut)) {
-    chip('valu').textContent = 'Valut ' + valut.length;
+    nayttoMerkki(chip('valu'), valut.length, 'Valut ' + valut.length);
+    var tanaan = valuTanaan();
+    nayttoMerkki(chip('tanaan'), valut.some(function(v) { return v.pvm === tanaan; }) ? 1 : 0, 'Valu tänään');
+    var seur = valut.filter(valuTuleva).map(function(v) { return v.pvm; }).sort()[0];
+    nayttoMerkki(chip('tuleva'), seur ? 1 : 0, seur ? 'Seuraava valu ' + valuPvmFi(seur) : '');
     pkTabLuku(kortti, 'valut', valut.length);
     // Tehdyt ja tämän päivän valut ensin (uusin ensin), tulevat varaukset omana ryhmänään (lähin ensin)
     var tehdyt = valut.filter(function(v) { return !valuTuleva(v); });
@@ -1863,7 +1833,7 @@ function paivitaKortti(id) {
     if (vEl) vEl.innerHTML = (tehdyt.length || !tulevat.length ? pkLyhyt(id, 'valut', tehdyt.map(function(v) { return valuRiviHtml(id, v); }), 'Ei valuja vielä. Luo valu ja jaa kuittauslinkki alihankkijalle.') : '') +
       (tulevat.length ? '<div class="pk-alaotsikko">Tulevat varaukset (' + tulevat.length + ')</div>' + pkLyhyt(id, 'tulevat', tulevat.map(function(v) { return valuRiviHtml(id, v); }), '') : '');
   } else if (valut && valut.virhe) {
-    chip('valu').textContent = 'Valut ?';
+    nayttoMerkki(chip('valu'), 1, 'Valut ?');
     if (vEl) vEl.innerHTML = '<div class="pk-tyhja" style="color:#dc2626">Virhe: ' + esc(valut.virhe) + '</div>';
   }
   sovellaSuodatus();
@@ -1877,6 +1847,7 @@ function toggleKortti(id, pakota) {
   var auki = (typeof pakota === 'boolean') ? pakota : body.hidden;
   body.hidden = !auki;
   avoimetKortit[id] = auki;
+  kortti.classList.toggle('auki', auki);
   var btn = kortti.querySelector('.pk-toggle');
   if (btn) btn.setAttribute('aria-expanded', auki ? 'true' : 'false');
 }
@@ -1917,6 +1888,11 @@ function suljeValikot() {
   });
 }
 document.addEventListener('click', function(e) {
+  // Otsikkoalueen tyhjä kohta avaa/sulkee kortin
+  var paa = e.target.closest('.pk-head');
+  if (paa && !e.target.closest('button, a, input, select, [data-act]')) {
+    var kk = paa.closest('.proj-card'); if (kk) { toggleKortti(kk.id.replace(/^proj-/, '')); return; }
+  }
   var el = e.target.closest('[data-act]');
   if (!e.target.closest('.pk-menu-wrap')) suljeValikot();
   if (!el) return;
@@ -2237,6 +2213,22 @@ function poistaMittakirja(mkId, projektinId) {
   }).catch(function(e) { alert('Virhe: ' + e.message); });
 }
 
+// ── Siirrä projektiton mittakirja projektille ──
+function siirraMittakirja(selectEl) {
+  var projektiId = selectEl.value, mkId = selectEl.dataset.mk;
+  if (!projektiId || !mkId) return;
+  var nimi = kaikkiProjektiNimet[projektiId] || '';
+  if (!confirm('Siirretäänkö mittakirja projektille "' + nimi + '"?')) { selectEl.value = ''; return; }
+  selectEl.disabled = true;
+  fbDb.collection('mittakirjat').doc(mkId).update({ projektiId: projektiId })
+    .then(function() {
+      delete mkCache[projektiId];
+      lataaKaikkiMittakirjat(Object.keys(projektiNimet));
+      lataaIrralliset();
+    })
+    .catch(function(err) { alert('Virhe: ' + err.message); selectEl.disabled = false; selectEl.value = ''; });
+}
+
 // ── Irralliset mittakirjat ───────────────────────────────────
 function lataaIrralliset() {
   fbDb.collection('mittakirjat')
@@ -2254,8 +2246,10 @@ function lataaIrralliset() {
         var mk = doc.data(); mk._id = doc.id;
         html +=
           '<div style="padding:10px 0;border-bottom:1px solid #f1f5f9;">' +
-            '<div style="font-size:12px;color:#334155;font-weight:600;margin-bottom:6px;">' + (mk.tyomaa || '—') + '</div>' +
+            '<div style="font-size:12px;color:#334155;font-weight:600;margin-bottom:6px;">' + esc(mk.tyomaa || '—') + '</div>' +
             mkRiviHtml('', mk) +
+            '<select class="irr-siirto" data-mk="' + esc(doc.id) + '" onchange="siirraMittakirja(this)" aria-label="Siirrä mittakirja projektille">' +
+              '<option value="">Siirrä projektille…</option>' + siirtoValinnat() + '</select>' +
           '</div>';
       });
       lista.innerHTML = html;
@@ -3537,17 +3531,23 @@ function valuRiviHtml(projektinId, v) {
   else if (valuTuleva(v)) lisa.push('<span style="color:#b45309">alihankkija puuttuu</span>');
   if (k.pintaAlkoi) lisa.push('pinta ' + valuAika(k.pintaAlkoi) + '–' + valuAika(k.pintaPaattyi));
   if (k.kuvat && k.kuvat.length) lisa.push(k.kuvat.length + ' kuvaa');
+  // Betonimäärä kuormakirjoista (automaatio) tai pöytäkirjasta
+  var yv = v.kuormakirjaYhteenveto, pk = v.poytakirja;
+  if (yv && yv.toteutunutM3) lisa.push(String(yv.toteutunutM3).replace('.', ',') + ' m³ · ' + yv.kuormia + (yv.kuormia === 1 ? ' kuorma' : ' kuormaa') + (yv.valmis === false ? ' (kesken?)' : ''));
+  else if (pk && pk.totBetoniM3) lisa.push(String(pk.totBetoniM3).replace('.', ',') + ' m³');
   var tk = valunTarkastus(projektinId, v._id);
+  var tuleva = valuTuleva(v);
   if (tk) lisa.push('<span style="color:#16a34a;font-weight:600">✓ Tarkastettu</span>');
   return '<div class="pk-rivi"><span class="pk-pvm">' + valuPvmFi(v.pvm) + '</span>' +
     '<span class="valu-badge ' + tila.luokka + '">' + tila.teksti + '</span>' +
     (lisa.length ? '<span class="pk-lisa">' + lisa.join(' · ') + '</span>' : '') +
     '<span class="pk-grow"></span><div class="pk-rivi-napit">' +
     '<button type="button" class="mk-btn mk-btn-primary" data-act="avaaValu" data-valu="' + esc(v._id) + '">Avaa</button>' +
-    (!tk && !v.lukittu ? '<button type="button" class="mk-btn mk-btn-outline" data-act="raudoitus" data-id="' + esc(projektinId) + '" data-valu="' + esc(v._id) + '">Tarkastus</button>' : '') +
-    '<button type="button" class="mk-btn mk-btn-outline" data-act="betonointi" data-id="' + esc(projektinId) + '" data-valu="' + esc(v._id) + '">Pöytäkirja</button>' +
-    (v.lukittu ? '' : '<button type="button" class="mk-btn mk-btn-green" data-act="jaaValu" data-valu="' + esc(v._id) + '">WhatsApp</button>' +
-    '<button type="button" class="mk-btn mk-btn-copy" data-act="kopioiValu" data-valu="' + esc(v._id) + '">Kopioi linkki</button>') +
+    // Tuleva varaus: vain Avaa (tarkastus, kuittauslinkki ja pöytäkirja valupäivänä; linkin kopiointi valun tiedoissa)
+    (tuleva ? '' :
+      (!tk && !v.lukittu ? '<button type="button" class="mk-btn mk-btn-outline" data-act="raudoitus" data-id="' + esc(projektinId) + '" data-valu="' + esc(v._id) + '">Tarkastus</button>' : '') +
+      '<button type="button" class="mk-btn mk-btn-outline" data-act="betonointi" data-id="' + esc(projektinId) + '" data-valu="' + esc(v._id) + '">Pöytäkirja</button>' +
+      (v.lukittu ? '' : '<button type="button" class="mk-btn mk-btn-green" data-act="jaaValu" data-valu="' + esc(v._id) + '">WhatsApp</button>')) +
     '</div></div>';
 }
 

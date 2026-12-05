@@ -283,6 +283,14 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .sanelu-leveä { grid-column: 1 / -1; }
 .sanelu-huomio { font-size:0.75rem; color:#92400e; margin-top:6px; }
 .sanelu-alkup { font-size:0.72rem; color:#64748b; margin-top:6px; font-style:italic; }
+/* Yläpalkki: paluu, Lisää-valikko, luonnos, lähetys */
+.mk-takaisin { color: white; text-decoration: none; font-weight: 700; font-size: 12px; padding: 6px 10px; border: 1px solid rgba(255,255,255,.45); border-radius: 6px; white-space: nowrap; margin-left: 6px; }
+.mk-takaisin:hover { background: rgba(255,255,255,.12); }
+.mk-lisaa { position: relative; }
+.mk-valikko { position: absolute; right: 0; top: calc(100% + 4px); background: white; border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.25); padding: 4px; z-index: 200; min-width: 240px; }
+.mk-valikko button { display: block; width: 100%; text-align: left; background: none; border: none; padding: 9px 12px; font-size: 13px; color: #1a2530; cursor: pointer; border-radius: 6px; font-family: inherit; }
+.mk-valikko button:hover { background: #e8f4fc; }
+@media (max-width: 640px) { .mk-valikko { left: 0; right: auto; } }
 @media (max-width: 640px) {
   .bcf-topbar { flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
   .bcf-topbar-right { flex-wrap: wrap; justify-content: flex-end; gap: 6px; width: 100%; }
@@ -358,39 +366,26 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 <div class="no-print bcf-topbar" style="border-bottom:3px solid #e8a020;">
   <div class="bcf-topbar-left">
     <img src="logo.png" alt="BC Floors" style="height:32px;width:auto;">
-    <a href="projektit.html" onclick="avaaProjektipankki(); return false;" style="color:rgba(255,255,255,0.75);font-size:10px;text-decoration:none;margin-left:12px;display:flex;align-items:center;gap:4px;">
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-      Projektipankki
-    </a>
-    <div class="bcf-topbar-sub" style="color:rgba(255,255,255,0.7);font-size:10px;">Mittapöytäkirja</div>
+    <a href="projektit.html" class="mk-takaisin" onclick="avaaProjektipankki(); return false;" title="Takaisin Projektipankkiin (projektin mittakirjat)">&#8592; Projektipankki</a>
   </div>
   <div class="bcf-topbar-right">
-    <button class="bcf-btn bcf-btn-ghost bcf-btn-sm" onclick="window.print()">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-      PDF
-    </button>
-    <button class="bcf-btn bcf-btn-ghost bcf-btn-sm" onclick="tallennaTiedosto()">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-      Tallenna
-    </button>
-    <button id="luonnosBtn" class="bcf-btn bcf-btn-ghost bcf-btn-sm" onclick="tallennaLuonnosProjektipankkiin()" title="Tallentaa luonnoksen projektipankkiin — näkyy kaikille ja sitä voi jatkaa miltä tahansa laitteelta">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
-      Luonnos
-    </button>
-    <button class="bcf-btn bcf-btn-orange bcf-btn-sm" onclick="shareDoc()">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-      Lähetä
-    </button>
+    <div class="mk-lisaa">
+      <button type="button" class="bcf-btn bcf-btn-ghost bcf-btn-sm" id="mkLisaaNappi" onclick="mkAvaaLisaa(event)" aria-haspopup="true" aria-expanded="false">&#8943; Lisää</button>
+      <div class="mk-valikko" id="mkLisaaValikko" role="menu" hidden>
+        <button type="button" role="menuitem" onclick="mkSuljeLisaa();window.print()">&#128424; Tulosta / tallenna PDF</button>
+        <button type="button" role="menuitem" onclick="mkSuljeLisaa();tallennaTiedosto()">&#128190; Tallenna tiedostona koneelle</button>
+      </div>
+    </div>
+    <button id="luonnosBtn" class="bcf-btn bcf-btn-ghost bcf-btn-sm" onclick="tallennaLuonnosProjektipankkiin()" title="Tallentaa luonnoksen Projektipankkiin – näkyy molemmille ja sitä voi jatkaa miltä tahansa laitteelta">&#128221; Tallenna luonnos</button>
+    <button class="bcf-btn bcf-btn-orange bcf-btn-sm" onclick="shareDoc()">&#10148; Lähetä asiakkaalle</button>
   </div>
 </div>
 <!-- PROJEKTIN VALINTA -->
 <div class="no-print" id="projektiPalkki" style="background:#e8f4fc;border-bottom:2px solid #006CB1;padding:8px 14px;display:flex;align-items:center;gap:10px;">
   <span style="font-size:11px;font-weight:700;color:#006CB1;white-space:nowrap;">📁 PROJEKTI:</span>
   <select id="projektiValinta" onchange="valitseProjekti(this.value)" style="flex:1;border:none;background:transparent;font-family:inherit;font-size:12px;color:#1a2530;outline:none;cursor:pointer;">
-    <option value="">— Valitse projekti tai täytä käsin —</option>
+    <option value="">— Valitse projekti —</option>
   </select>
-  <button onclick="tallennaProjektiksi()" style="flex-shrink:0;padding:5px 10px;background:#006CB1;color:white;border:none;border-radius:6px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">
-    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align:-1px;margin-right:4px"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>Tallenna projektiksi</button>
 </div>
 
 
@@ -526,6 +521,18 @@ function siistiTarjousHinnat(arr) {
   }).filter(function(h) { return h.nimi && isFinite(h.hinta); });
 }
 var luonnosDokumenttiId = null; // jos avattu luonnos ladataan jatkettavaksi, tähän tulee sen Firestore-ID
+
+function mkAvaaLisaa(e) {
+  e.stopPropagation();
+  var m = document.getElementById('mkLisaaValikko'), n = document.getElementById('mkLisaaNappi');
+  var auki = m.hidden; m.hidden = !auki; n.setAttribute('aria-expanded', auki ? 'true' : 'false');
+}
+function mkSuljeLisaa() {
+  var m = document.getElementById('mkLisaaValikko'); if (m) m.hidden = true;
+  var n = document.getElementById('mkLisaaNappi'); if (n) n.setAttribute('aria-expanded', 'false');
+}
+document.addEventListener('click', function(e) { if (!e.target.closest || !e.target.closest('.mk-lisaa')) mkSuljeLisaa(); });
+document.addEventListener('keydown', function(e) { if (e.key === 'Escape') mkSuljeLisaa(); });
 
 function avaaProjektipankki() {
   var urlParams = new URLSearchParams(window.location.search);
@@ -924,35 +931,6 @@ function markEmptyRows() {
 
 function updateTotal() {
   var sum = 0;
-  var count = 0;
-  document.querySelectorAll('.calc').forEach(function(cell) {
-    if (cell.id === 'totalCell') return;
-    var txt = cell.textContent.replace(' €','').replace(/\s/g,'').replace(',','.');
-    var val = parseFloat(txt);
-    if (!isNaN(val)) { sum += val; count++; }
-  });
-  document.getElementById('totalCell').textContent =
-    sum.toLocaleString('fi-FI', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' €';
-  // Näytä yhteensä vain kun 2+ riviä ruudulla
-  // Näytä yhteensä aina kun summa > 0
-  var totalRow = document.querySelector('.total-row');
-  if (totalRow) {
-    totalRow.style.display = '';
-    if (sum > 0) {
-      totalRow.classList.remove('hidden');
-      totalRow.classList.add('has-sum');
-    } else {
-      totalRow.classList.add('hidden');
-      totalRow.classList.remove('has-sum');
-    }
-  }
-}
-
-
-
-
-function updateTotal() {
-  var sum = 0;
   document.querySelectorAll('.calc').forEach(function(cell) {
     if (cell.id !== 'totalCell') {
       var txt = cell.textContent.replace(' €','').replace(/\s/g,'').replace(',','.');
@@ -1103,10 +1081,10 @@ function tallennaLuonnosProjektipankkiin() {
 
   promise.then(function() {
     naytaIlmoitus('📝 Luonnos tallennettu projektipankkiin', 'ok');
-    if (btn) { btn.disabled = false; btn.textContent = '📝 Luonnos'; }
+    if (btn) { btn.disabled = false; btn.textContent = '📝 Tallenna luonnos'; }
   }).catch(function(e) {
     naytaIlmoitus('❌ Virhe: ' + e.message, 'err');
-    if (btn) { btn.disabled = false; btn.textContent = '📝 Luonnos'; }
+    if (btn) { btn.disabled = false; btn.textContent = '📝 Tallenna luonnos'; }
   });
 }
 
@@ -1242,16 +1220,6 @@ function moveRow(dir) {
 }
 
 
-function fmtFi(s) {
-  if (!s) return '';
-  // Handle YYYY-MM-DD format
-  var parts = s.split('-');
-  if (parts.length === 3 && parts[0].length === 4) {
-    return parts[2] + '.' + parts[1] + '.' + parts[0];
-  }
-  return s;
-}
-
 </script>
 
 <script>
@@ -1294,7 +1262,7 @@ fbDb2.collection('projects').orderBy('tyomaa').onSnapshot(function(snap) {
   // Arkistoidut projektit piilotetaan (kuten Projektipankissa), paitsi jos se on jo valittu tai avattu osoitteesta
   var urlPid = new URLSearchParams(location.search).get('projekti') || '';
   arkistoidutProjektit = {};
-  sel.innerHTML = '<option value="">— Valitse projekti tai täytä käsin —</option>';
+  sel.innerHTML = '<option value="">— Valitse projekti —</option>';
   snap.forEach(function(d) {
     var p = d.data();
     if (p.arkistoitu && d.id !== edellinenValinta && d.id !== urlPid) { arkistoidutProjektit[d.id] = p; return; }
@@ -1307,58 +1275,6 @@ fbDb2.collection('projects').orderBy('tyomaa').onSnapshot(function(snap) {
   }
 });
 }); // bcKirjaudu
-
-function tallennaProjektiksi() {
-  var tilaaja = document.getElementById('tilaaja');
-  var tilaajaTxt = document.getElementById('tilaaja_txt');
-  var tilaajaNimi = (tilaaja && tilaaja.value && tilaaja.value !== '__muu__')
-    ? tilaaja.options[tilaaja.selectedIndex].text
-    : (tilaajaTxt ? tilaajaTxt.value : '');
-  var tyomaa = (document.getElementById('tyomaa') || {}).value || '';
-  var tyonro = (document.getElementById('tyonro') || {}).value || '';
-  var tarjousnro = (document.getElementById('tarjousnro') || {}).value || '';
-
-  if (!tyomaa.trim()) {
-    naytaIlmoitus('❌ Täytä vähintään Työmaa / Kohde ennen tallennusta', 'err');
-    return;
-  }
-
-  var data = {
-    tilaaja: tilaajaNimi,
-    tyomaa:  tyomaa,
-    tyonro:  tyonro,
-    tarjousHinnat: tarjousHinnat || [],
-    luotu: new Date().toISOString()
-  };
-  if (tarjousnro.trim()) data.tarjousnro = tarjousnro.trim();
-
-  var valittuId = (document.getElementById('projektiValinta') || {}).value || '';
-
-  if (valittuId) {
-    // Projekti on jo valittuna pudotusvalikosta — päivitetään se, ei luoda duplikaattia
-    fbDb2.collection('projects').doc(valittuId).update(data).then(function() {
-      aktiivinenProjektiId = valittuId;
-      naytaIlmoitus('✅ Projekti päivitetty', 'ok');
-    }).catch(function(e) {
-      naytaIlmoitus('❌ Virhe: ' + e.message, 'err');
-    });
-    return;
-  }
-
-  fbDb2.collection('projects').add(data).then(function(ref) {
-    aktiivinenProjektiId = ref.id;
-    naytaIlmoitus('✅ Projekti tallennettu', 'ok');
-    // Valitaan uusi projekti automaattisesti listasta kun se ilmestyy sinne (vain visuaalinen, ei enää lähetyksen kannalta kriittinen)
-    setTimeout(function() {
-      var sel = document.getElementById('projektiValinta');
-      for (var j = 0; j < sel.options.length; j++) {
-        if (sel.options[j].value === ref.id) { sel.selectedIndex = j; break; }
-      }
-    }, 500);
-  }).catch(function(e) {
-    naytaIlmoitus('❌ Virhe: ' + e.message, 'err');
-  });
-}
 
 function valitseProjekti(id) {
   aktiivinenProjektiId = id || '';
