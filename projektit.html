@@ -3215,7 +3215,7 @@ function lataaValunKuormakirjat(valuId) {
   el.innerHTML = '<div class="detalji-row"><span style="color:#94a3b8;font-size:13px">Ladataan…</span></div>';
   fbDb.collection('kuormakirjat').where('valuId', '==', valuId).get().then(function(snap) {
     var lista = [];
-    snap.forEach(function(d) { var x = d.data(); lista.push({ id: d.id, nimi: x.nimi || d.id, koko: x.koko || 0, lahde: x.lahde || '', pdf: x.pdfBase64 || '' }); });
+    snap.forEach(function(d) { var x = d.data(); lista.push({ id: d.id, nimi: x.nimi || d.id, koko: x.koko || 0, lahde: x.lahde || '', pdf: x.pdfBase64 || '', sp: (x.sharepoint && x.sharepoint.webUrl) || '', iso: !!x.liianIso }); });
     lista.sort(function(a, b) { return a.nimi.localeCompare(b.nimi, 'fi', { numeric: true }); });
     var otsikko = document.getElementById('valuKuormakirjatOtsikko');
     if (otsikko) otsikko.textContent = 'Kuormakirjat (' + lista.length + ')';
@@ -3224,7 +3224,7 @@ function lataaValunKuormakirjat(valuId) {
     else h += '<div id="valuKkYhteenveto" class="kk-yhteenveto">⏳ Lasketaan kuormakirjojen yhteenvetoa…</div>';
     lista.forEach(function(k) {
       h += '<div class="pk-rivi"><span class="pk-lisa" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📄 ' + esc(k.nimi) + '</span>' +
-        '<span class="pk-lisa">' + Math.round(k.koko / 1024) + ' kt' + (k.lahde === 'sahkoposti' ? ' · sähköposti' : '') + '</span>' +
+        '<span class="pk-lisa">' + Math.round(k.koko / 1024) + ' kt' + (k.lahde === 'sahkoposti' ? ' · sähköposti' : '') + (k.sp ? ' · SharePointissa' : (k.iso && !k.pdf ? ' · <span style="color:#dc2626">PDF ei tallessa</span>' : '')) + '</span>' +
         '<div class="pk-rivi-napit" id="kkNapit_' + esc(k.id) + '"><button type="button" class="mk-btn mk-btn-outline" data-act="avaaKK" data-kk="' + esc(k.id) + '">Avaa</button>' +
         '<button type="button" class="mk-btn mk-btn-copy" data-act="siirraKK" data-kk="' + esc(k.id) + '" data-valu="' + esc(valuId) + '">Siirrä</button>' +
         '<button type="button" class="mk-btn mk-btn-danger mk-btn-icon" data-act="poistaKK" data-kk="' + esc(k.id) + '" data-valu="' + esc(valuId) + '" aria-label="Poista kuormakirja">✕</button></div></div>';
@@ -3300,7 +3300,17 @@ function avaaKuormakirja(kkId) {
   // Ikkuna avataan heti napin painalluksesta, sisältö asetetaan haun jälkeen
   var ikkuna = window.open('', '_blank');
   fbDb.collection('kuormakirjat').doc(kkId).get().then(function(d) {
-    if (!d.exists || !d.data().pdfBase64) { if (ikkuna) ikkuna.close(); alert('Kuormakirjaa ei löytynyt.'); return; }
+    var dd = d.exists ? d.data() : null;
+    // Yli 700 kt:n PDF on tallennettu SharePointiin (ei Firestoreen)
+    if (dd && !dd.pdfBase64 && dd.sharepoint && dd.sharepoint.webUrl) {
+      if (ikkuna) ikkuna.location.href = dd.sharepoint.webUrl; else window.open(dd.sharepoint.webUrl, '_blank');
+      return;
+    }
+    if (!dd || !dd.pdfBase64) {
+      if (ikkuna) ikkuna.close();
+      alert(dd && dd.liianIso ? 'Kuormakirjan PDF on liian iso Projektipankkiin (yli 700 kt), eikä sitä saatu tallennettua SharePointiin. Alkuperäinen on kuormakirjat@bcfloors.fi-postilaatikon Käsitelty-kansiossa.' : 'Kuormakirjaa ei löytynyt.');
+      return;
+    }
     var bin = atob(d.data().pdfBase64), u = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
     var url = URL.createObjectURL(new Blob([u], { type: 'application/pdf' }));
