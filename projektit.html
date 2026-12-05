@@ -3176,7 +3176,7 @@ async function kkPdfTeksti(b64) {
 }
 
 // Valun kuormakirjojen yhteenveto: kuormat, toteutunut m³, tilaukset, pumppu, onko valu valmis
-async function analysoiValunKuormakirjat(el, pdfLista) {
+async function analysoiValunKuormakirjat(el, pdfLista, valuId) {
   try {
     await lataaPdfJs();
     var kuormat = [], pumput = [];
@@ -3187,7 +3187,18 @@ async function analysoiValunKuormakirjat(el, pdfLista) {
       var sp = lueSchwenkPumppu(t); if (sp) pumput.push(sp);
     }
     if (!document.body.contains(el)) return;
-    if (!kuormat.length && !pumput.length) { el.style.display = 'none'; return; }
+    if (!kuormat.length && !pumput.length) {
+      // Skannatut kuormakirjat: palvelin on lukenut ne AI:llä ja tallentanut yhteenvedon valulle
+      var yv = null;
+      if (valuId) { try { var vd = await fbDb.collection('valut').doc(valuId).get(); yv = vd.exists ? vd.data().kuormakirjaYhteenveto : null; } catch (e) {} }
+      if (!document.body.contains(el)) return;
+      if (!yv || !yv.yhteenveto) { el.style.display = 'none'; return; }
+      var hy = yv.huomiot || [];
+      el.className = 'kk-yhteenveto ' + (hy.some(function(h) { return h.indexOf('⚠️') === 0; }) ? 'kk-yht-varoitus' : 'kk-yht-ok');
+      el.innerHTML = '<b>🚚 ' + esc(yv.yhteenveto) + '</b>' + hy.map(function(h) { return '<div>' + esc(h) + '</div>'; }).join('') +
+        ((yv.kuormat || []).length ? '<div style="margin-top:4px">' + yv.kuormat.map(function(k) { return esc((k.nro ? k.nro + ': ' : '') + String(k.m3).replace('.', ',') + ' m³' + (k.alkaa ? ' ' + k.alkaa + (k.loppuu ? '–' + k.loppuu : '') : '')); }).join(' · ') + '</div>' : '');
+      return;
+    }
     var a = analysoiSchwenk(kuormat, pumput);
     var varoitus = a.huomiot.some(function(h) { return h.indexOf('⚠️') === 0; });
     el.className = 'kk-yhteenveto ' + (varoitus ? 'kk-yht-varoitus' : 'kk-yht-ok');
@@ -3233,7 +3244,7 @@ function lataaValunKuormakirjat(valuId) {
       '<input type="file" id="kkInput" accept=".pdf,.zip" multiple hidden data-valu="' + esc(valuId) + '"></div>';
     el.innerHTML = h;
     var yhtEl = document.getElementById('valuKkYhteenveto');
-    if (yhtEl) analysoiValunKuormakirjat(yhtEl, lista.map(function(k) { return k.pdf; }));
+    if (yhtEl) analysoiValunKuormakirjat(yhtEl, lista.map(function(k) { return k.pdf; }), valuId);
   }).catch(function(e) {
     el.innerHTML = '<div class="detalji-row"><span style="color:#dc2626;font-size:13px">Virhe: ' + esc(e.message) + '</span></div>';
   });
