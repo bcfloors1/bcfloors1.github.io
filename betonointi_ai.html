@@ -242,6 +242,31 @@ body {
   width: 160px;
   padding: 1px 2px;
 }
+.bp-yla { justify-content: flex-start; gap: 8px; padding: 8px 14px; }
+.bp-takaisin { color: white; text-decoration: none; font-weight: 700; font-size: 13px; padding: 7px 12px; border: 1px solid rgba(255,255,255,.5); border-radius: 4px; white-space: nowrap; }
+.bp-takaisin:hover { background: rgba(255,255,255,.12); }
+.bp-takaisin.korosta { background: white; color: #006CB1; border-color: white; }
+.bp-valinta { min-width: 170px; max-width: 360px; flex: 1 1 200px; border: 1px solid #c8d0d8; border-radius: 4px; background: white; font-family: Arial, sans-serif; font-size: 13px; color: #1a2530; padding: 6px 8px; cursor: pointer; }
+.bp-tayte { flex: 1 1 0; }
+.bp-nappi { background: transparent; color: white; border: 1px solid rgba(255,255,255,.5); border-radius: 4px; padding: 8px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; font-family: Arial, sans-serif; }
+.bp-nappi:hover { background: rgba(255,255,255,.12); }
+.bp-lisaa { position: relative; }
+.bp-valikko { position: absolute; right: 0; top: calc(100% + 4px); background: white; border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.25); padding: 4px; z-index: 50; min-width: 250px; }
+.bp-valikko button { display: block; width: 100%; text-align: left; background: none; border: none; padding: 9px 12px; font-size: 13px; color: #1a2530; cursor: pointer; border-radius: 4px; font-family: Arial, sans-serif; }
+.bp-valikko button:hover { background: #e8f4fc; }
+.bp-valmis { background: #16a34a; padding: 10px 20px; border-radius: 4px; }
+.bp-valmis:hover { background: #15803d; }
+.bp-tila { justify-content: flex-start; background: #0b4f7f; padding: 7px 14px; min-height: 34px; gap: 14px; }
+#tuontiStatus { color: white; font-size: 12.5px; font-weight: 600; line-height: 1.45; }
+#kirjautumisStatus { font-size: 11px; margin-left: auto; white-space: nowrap; }
+@media (max-width: 640px) {
+  .bp-yla { gap: 6px; }
+  .bp-valinta { flex-basis: 100%; max-width: none; }
+  .bp-tayte { display: none; }
+  .bp-valmis { flex: 1 1 auto; padding: 10px 12px; }
+}
+/* PDF:n luonti: tyhjien valikoiden ja kenttien ohjetekstit eivät tule PDF:ään */
+.pdf-luonti .tyhja-valinta { color: transparent !important; }
 @media print {
   .sig-clear, .sig-hint { display: none !important; }
   .sig-canvas { border: 1px solid #ccc !important; }
@@ -290,31 +315,31 @@ body {
 </head>
 <body>
 
-<!-- KORJATTU: molemmat napit samassa flex-rivissä, tasalevyinen -->
-<div class="no-print" data-bc-ulos>
-  <button class="print-btn" onclick="window.print()">&#128424; Tulosta / Tallenna PDF</button>
-  <button class="print-btn" onclick="tallennaTiedosto()" style="background:#2e6da4;">&#128190; Tallenna luonnos</button>
-  <button class="print-btn" onclick="document.getElementById('kuormakirjaInput').click()" style="background:#16a34a;">&#128196; Tuo kuormakirjat</button>
+<!-- Yläpalkki: paluu Projektipankkiin, projekti ja valu, harvinaiset toiminnot Lisää-valikossa, yksi päänappi -->
+<div class="no-print bp-yla" data-bc-ulos>
+  <a id="takaisinPP" class="bp-takaisin" href="projektit.html" title="Takaisin Projektipankkiin (projektin valut)">&#8592; Projektipankki</a>
+  <select id="projektiValinta" class="bp-valinta" onchange="valitseProjekti(this.value)" aria-label="Projekti">
+    <option value="">— Valitse projekti —</option>
+  </select>
+  <select id="valuValinta" class="bp-valinta" onchange="valitseValu(this.value)" style="display:none" aria-label="Valu">
+    <option value="">— Valitse valu —</option>
+  </select>
+  <span class="bp-tayte"></span>
+  <button id="apiAvainNappi" class="bp-nappi" onclick="asetaApiAvain()" style="display:none">&#128273; Aseta API-avain</button>
+  <div class="bp-lisaa">
+    <button type="button" class="bp-nappi" id="lisaaNappi" onclick="avaaLisaa(event)" aria-haspopup="true" aria-expanded="false">&#8943; Lisää</button>
+    <div class="bp-valikko" id="lisaaValikko" role="menu" hidden>
+      <button type="button" role="menuitem" onclick="suljeLisaa();document.getElementById('kuormakirjaInput').click()">&#128196; Tuo kuormakirjat käsin (ZIP/PDF)</button>
+      <button type="button" role="menuitem" onclick="suljeLisaa();window.print()">&#128424; Tulosta / tallenna PDF</button>
+      <button type="button" role="menuitem" onclick="suljeLisaa();tallennaTiedosto()">&#128190; Tallenna luonnos koneelle</button>
+    </div>
+  </div>
   <input type="file" id="kuormakirjaInput" accept=".zip,.pdf" style="display:none" onchange="tuoKuormakirjat(this)">
-  <span id="tuontiStatus" style="color:white;font-size:12px;font-weight:600;display:none"></span>
-  <span id="kirjautumisStatus" style="color:white;font-size:11px;display:none"></span>
-  <button id="apiAvainNappi" onclick="asetaApiAvain()" style="display:none;background:#e8a020;color:white;border:none;border-radius:2px;padding:4px 10px;font-size:12px;cursor:pointer;font-weight:600;">&#128273; Aseta API-avain</button>
-  <button class="print-btn" onclick="luoZipJaLataa()" style="background:#e8a020;">&#128230; Valmis — Luo ZIP</button>
+  <button class="print-btn bp-valmis" onclick="valmisJaZip()">&#9989; Valmis – tallenna ja luo ZIP</button>
 </div>
-
-
-
-<!-- PROJEKTIN VALINTA -->
-<div class="no-print" style="background:#e8f4fc;border-bottom:2px solid #006CB1;padding:8px 14px;justify-content:flex-start;gap:8px;">
-  <span style="font-size:11px;font-weight:700;color:#006CB1;white-space:nowrap;">📁 PROJEKTI:</span>
-  <select id="projektiValinta" onchange="valitseProjekti(this.value)" style="flex:2;min-width:160px;border:1px solid #c8d0d8;border-radius:4px;background:white;font-family:Arial,sans-serif;font-size:12px;color:#1a2530;outline:none;cursor:pointer;padding:4px 6px;">
-    <option value="">— Valitse projekti tai täytä käsin —</option>
-  </select>
-  <select id="valuValinta" onchange="valitseValu(this.value)" style="display:none;flex:2;min-width:160px;border:1px solid #c8d0d8;border-radius:4px;background:white;font-family:Arial,sans-serif;font-size:12px;color:#1a2530;outline:none;cursor:pointer;padding:4px 6px;">
-    <option value="">— Valitse valu (alihankkijan kuittaus) —</option>
-  </select>
-  <input type="text" id="projektiKasin" placeholder="tai kirjoita projektin nimi..." style="flex:2;min-width:140px;border:1px solid #c8d0d8;border-radius:4px;font-family:Arial,sans-serif;font-size:12px;color:#1a2530;outline:none;padding:4px 6px;">
-  <button onclick="tallennaProjektiksi()" style="flex-shrink:0;padding:5px 10px;background:#006CB1;color:white;border:none;border-radius:6px;font-family:Arial,sans-serif;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">&#128190; Tallenna projektiksi</button>
+<div class="no-print bp-tila">
+  <span id="tuontiStatus">Valitse projekti ja valu – tiedot ja kuormakirjat täyttyvät automaattisesti.</span>
+  <span id="kirjautumisStatus" style="display:none"></span>
 </div>
 
 <div class="page" id="poyrakirjaLomake">
@@ -800,6 +825,84 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 <script>
+// ── Paluu Projektipankkiin: saman projektin Valut-välilehti ──
+function paivitaTakaisin() {
+  var a = document.getElementById('takaisinPP'); if (!a) return;
+  var pid = (document.getElementById('projektiValinta') || {}).value || '';
+  a.href = pid ? 'projektit.html?avaa=' + encodeURIComponent(pid) + '&tab=valut' : 'projektit.html';
+}
+function avaaLisaa(e) {
+  e.stopPropagation();
+  var m = document.getElementById('lisaaValikko'), n = document.getElementById('lisaaNappi');
+  var auki = m.hidden; m.hidden = !auki; n.setAttribute('aria-expanded', auki ? 'true' : 'false');
+}
+function suljeLisaa() {
+  var m = document.getElementById('lisaaValikko'); if (m) m.hidden = true;
+  var n = document.getElementById('lisaaNappi'); if (n) n.setAttribute('aria-expanded', 'false');
+}
+document.addEventListener('click', function(e) { if (!e.target.closest || !e.target.closest('.bp-lisaa')) suljeLisaa(); });
+document.addEventListener('keydown', function(e) { if (e.key === 'Escape') suljeLisaa(); });
+
+// ── Tuotevalikko tyhjäksi, kun Kyllä/Ei on "Ei" (sirote, välihoitoaine, jälkihoitoaine) ──
+function tyhjennaTuoteJosEi(radioNimi) {
+  var r = document.querySelectorAll('input[name="' + radioNimi + '"]');
+  if (r.length !== 2 || !r[1].checked) return;
+  var rivi = r[0].closest('.sirote-row'); var sel = rivi && rivi.querySelector('select');
+  if (sel) sel.value = '';
+}
+function tyhjennaEiTuotteet() { ['sirote', 'valihoito', 'jalkihoito'].forEach(tyhjennaTuoteJosEi); }
+document.addEventListener('change', function(e) {
+  var t = e.target;
+  if (t && t.type === 'radio' && ['sirote', 'valihoito', 'jalkihoito'].indexOf(t.name) >= 0) tyhjennaTuoteJosEi(t.name);
+});
+
+// ── PDF ja tulostus: tyhjien valikoiden ("— Valitse —") ja kenttien ohjetekstit pois ──
+var pdfPlaceholderit = [];
+function valmistelePdf() {
+  var lomake = document.getElementById('poyrakirjaLomake'); if (!lomake) return;
+  lomake.classList.add('pdf-luonti');
+  lomake.querySelectorAll('select').forEach(function(s) { if (!s.value) s.classList.add('tyhja-valinta'); });
+  pdfPlaceholderit = [];
+  lomake.querySelectorAll('input[placeholder], textarea[placeholder]').forEach(function(el) {
+    if (!el.value) { pdfPlaceholderit.push([el, el.getAttribute('placeholder')]); el.setAttribute('placeholder', ''); }
+  });
+}
+function palautaPdf() {
+  var lomake = document.getElementById('poyrakirjaLomake'); if (!lomake) return;
+  lomake.classList.remove('pdf-luonti');
+  lomake.querySelectorAll('.tyhja-valinta').forEach(function(s) { s.classList.remove('tyhja-valinta'); });
+  pdfPlaceholderit.forEach(function(x) { x[0].setAttribute('placeholder', x[1]); });
+  pdfPlaceholderit = [];
+}
+// html2pdf kloonaa lomakkeen samaan dokumenttiin: kloonin samannimiset radiopainikkeet poistavat alkuperäisten
+// valinnat (Kyllä/Ei-kentät tyhjenivät, ja valulle tallentui null). Valinnat palautetaan jokaisen PDF:n jälkeen.
+async function teePdf(asetukset) {
+  var valitut = Array.prototype.filter.call(document.querySelectorAll('#poyrakirjaLomake input[type=radio]'), function(r) { return r.checked; });
+  try { return await html2pdf().set(asetukset).from(document.getElementById('poyrakirjaLomake')).outputPdf('blob'); }
+  finally { valitut.forEach(function(r) { r.checked = true; }); }
+}
+window.addEventListener('beforeprint', valmistelePdf);
+window.addEventListener('afterprint', palautaPdf);
+
+// ── Valmis: tarkistetaan käsin täytettävät kohdat ennen tallennusta ──
+async function valmisJaZip() {
+  function radioValittu(nimi) { return Array.prototype.some.call(document.querySelectorAll('input[name="' + nimi + '"]'), function(r) { return r.checked; }); }
+  var puuttuu = [];
+  if (!(document.getElementById('projektiValinta') || {}).value) puuttuu.push('projekti (pöytäkirja ei tallennu Projektipankkiin eikä SharePointiin)');
+  else if (!(document.getElementById('valuValinta') || {}).value) puuttuu.push('valu (valun tiedot eivät tallennu eikä kuittaus lukitu)');
+  if (!radioValittu('kastelu')) puuttuu.push('kastelu kyllä/ei');
+  if (!radioValittu('muovi')) puuttuu.push('muovitus kyllä/ei');
+  if (!(document.getElementById('totBetoni') || {}).value) puuttuu.push('toteutunut betoni (m³)');
+  if (!(document.getElementById('valuAlkoi') || {}).value || !(document.getElementById('valuPaattyi') || {}).value) puuttuu.push('valun alkamis- ja päättymisaika');
+  var sig1 = document.getElementById('sig1');
+  if (sig1 && typeof canvasTyhja === 'function' && canvasTyhja(sig1)) puuttuu.push('urakoitsijan allekirjoitus');
+  if (puuttuu.length && !confirm('Täyttämättä:\n\n• ' + puuttuu.join('\n• ') + '\n\nTallennetaanko silti?')) return;
+  tyhjennaEiTuotteet();
+  await luoZipJaLataa();
+  var a = document.getElementById('takaisinPP');
+  if (a) { a.classList.add('korosta'); a.textContent = '\u2190 Takaisin Projektipankkiin'; }
+}
+
 function laskeBetoni() {
   var m2 = parseFloat(document.getElementById('neliomaara').value) || 0;
   var mm = parseFloat(document.getElementById('paksuus').value) || 0;
@@ -831,7 +934,7 @@ fbDb.collection('projects').orderBy('tyomaa').onSnapshot(function(snap) {
   var cur = sel.value;
   // Arkistoidut projektit piilotetaan (kuten Projektipankissa), paitsi jos se on jo valittu tai avattu osoitteesta
   var urlPid = new URLSearchParams(location.search).get('projekti') || '';
-  sel.innerHTML = '<option value="">— Valitse projekti tai täytä käsin —</option>';
+  sel.innerHTML = '<option value="">— Valitse projekti —</option>';
   snap.forEach(function(d) {
     var p = d.data();
     projektitData[d.id] = p;
@@ -871,6 +974,7 @@ function kasitteleUrlValinta() {
 
 function valitseProjekti(id) {
   paivitaValuValinta(id);
+  paivitaTakaisin();
   if (!id) return;
   var sel = document.getElementById('projektiValinta');
   var opt = sel.options[sel.selectedIndex];
@@ -1000,14 +1104,14 @@ async function haeValunKuormakirjat(valuId) {
   try { snap = await fbDb.collection('kuormakirjat').where('valuId', '==', valuId).get(); }
   catch (e) { console.warn('Kuormakirjojen haku:', e.message); return; }
   var lista = [];
-  snap.forEach(function(d) { var x = d.data(); if (x.pdfBase64) lista.push({ nimi: x.nimi || (d.id + '.pdf'), data: base64Tavuiksi(x.pdfBase64), jarjestys: x.nimi || '' }); });
+  snap.forEach(function(d) { var x = d.data(); if (x.pdfBase64) lista.push({ nimi: x.nimi || (d.id + '.pdf'), data: base64Tavuiksi(x.pdfBase64), jarjestys: x.nimi || '', tiedot: x.tiedot || null }); });
   if (!lista.length) {
     // Valulla ei vielä kuormakirjoja: jos ne on jo tuotu käsin, tallennetaan valulle
     if (kuormakirjaTiedostot.length) tallennaKuormakirjatValulle();
     return;
   }
   lista.sort(function(a, b) { return a.jarjestys.localeCompare(b.jarjestys, 'fi', { numeric: true }); });
-  await tuoKuormakirjat(null, lista.map(function(x) { return { nimi: x.nimi, data: x.data }; }));
+  await tuoKuormakirjat(null, lista.map(function(x) { return { nimi: x.nimi, data: x.data, tiedot: x.tiedot }; }));
   var nyt = tila ? tila.textContent : '';
   var teksti = edellinen + ' 📥 Valulta haettiin ' + lista.length + ' kuormakirjaa. ' + nyt;
   naytaStatus(teksti, /⚠️|❌/.test(teksti) ? 'red' : 'green');
@@ -1158,6 +1262,7 @@ async function taytaValusta(v) {
     var sirValittu = Array.prototype.some.call(sir, function(r) { return r.checked; });
     if (sir.length === 2 && (!sirValittu || korvaa)) { sir[v.sirote ? 0 : 1].checked = true; taytetyt.push('Sirote'); }
   }
+  tyhjennaEiTuotteet(); // "Ei" → tuote pois (projektin tuote täytettiin valikkoon jo projektin valinnassa)
   // Hierto: pintatyön alkamisaika kuittauksessa = hierto tehty
   if (k.pintaAlkoi) {
     var hierto = document.querySelectorAll('input[name="hierto"]');
@@ -1169,7 +1274,8 @@ async function taytaValusta(v) {
   var kesken = '';
   if (!k.tallennettu) kesken = ' ⚠️ Alihankkija ei ole tallentanut kuittausta.';
   else if (k.valmis === false) kesken = ' ⚠️ Kuittaus on kesken, puuttuu: ' + (k.puuttuu || []).map(function(x) { return PUUTTEET[x] || x; }).join(', ') + '.';
-  naytaStatus((taytetyt.length ? '✅ Valulta ja kuittauksesta täytetty: ' + taytetyt.join(', ') + '. Tarkista kentät.' : 'ℹ️ Valulta ja kuittauksesta ei ollut täytettävää.') + kesken, kesken ? 'red' : 'green');
+  naytaStatus((taytetyt.length ? '✅ Valulta ja kuittauksesta täytetty ' + taytetyt.length + ' kenttää.' : 'ℹ️ Valulta ja kuittauksesta ei ollut täytettävää.') + kesken, kesken ? 'red' : 'green');
+  var st = document.getElementById('tuontiStatus'); if (st) st.title = taytetyt.length ? 'Täytetty: ' + taytetyt.join(', ') : '';
 }
 
 // Pöytäkirjan tiedot rakenteisena (tallennetaan valulle ZIP:n luonnissa)
@@ -1212,7 +1318,7 @@ function keraaPoytakirjaData(zipNimi) {
 }
 
 function tallennaProjektiksi() {
-  var nimi = document.getElementById('projektiKasin').value.trim();
+  var nimi = ((document.getElementById('projektiKasin') || {}).value || '').trim();
   var tyomaa = document.getElementById('bp_tyomaa') ? document.getElementById('bp_tyomaa').value.trim() : '';
   var tilaaja = document.getElementById('tilaaja') ? document.getElementById('tilaaja').value.trim() : '';
   var tyonro = document.getElementById('bp_tyonro') ? document.getElementById('bp_tyonro').value.trim() : '';
@@ -1518,13 +1624,13 @@ function taytaKentat(tiedot) {
   // Valu alkoi — pyöristetty
   if (tiedot.valuAlkoi) {
     var pyoristetty = pyoristaAika(tiedot.valuAlkoi);
-    asetaDropdown('valuAlkoi', pyoristetty);
+    asetaAikaValikkoon('valuAlkoi', pyoristetty);
   }
 
   // Valu päättyi — pyöristetty  
   if (tiedot.valuPaattyi) {
     var pyoristetty2 = pyoristaAika(tiedot.valuPaattyi);
-    asetaDropdown('valuPaattyi', pyoristetty2);
+    asetaAikaValikkoon('valuPaattyi', pyoristetty2);
   }
 
   // Tot. betoni
@@ -1842,6 +1948,16 @@ Palauta VAIN JSON ilman muuta tekstiä:
   return JSON.parse(teksti.substring(alku, loppu + 1));
 }
 
+// Palvelimen AI-lukema skannattu kuormakirja tekstiksi, josta AI poimii betonin ominaisuudet
+function palvelinTeksti(pt) {
+  var r = ['SKANNATTU KUORMAKIRJA (luettu valmiiksi)', 'Toimittaja: ' + (pt.toimittaja || '')];
+  (pt.kuormat || []).forEach(function(k) {
+    r.push('Lähete ' + (k.nro || '') + (k.pvm ? ' ' + k.pvm : '') + ': ' + String(k.m3).replace('.', ',') + ' m3; betoni: ' + (k.betoni || '') + (k.lisaaineet ? '; lisäaineet: ' + k.lisaaineet : '') +
+      (k.saapui ? '; saapui ' + k.saapui : '') + (k.lahti ? '; lähti ' + k.lahti : ''));
+  });
+  return r.join('\n');
+}
+
 // ── Pää-funktio: tuo kuormakirjat ──
 // input = tiedostokenttä (ZIP tai PDF) TAI null, jolloin valmiit = [{nimi, data (Uint8Array)}] (valun kuormakirjat)
 async function tuoKuormakirjat(input, valmiit) {
@@ -1908,9 +2024,13 @@ async function tuoKuormakirjat(input, valmiit) {
     }
 
     // Skannatut kuormakirjat (ei tekstikerrosta) luetaan AI:lla kuvina
-    var skannatut = [];
+    var skannatut = [], palvelinLuetut = [];
     tekstit.forEach(function(t, i) {
-      if ((t || '').replace(/\s/g, '').length < 40 && kuormakirjaTiedostot[i]) skannatut.push({ nimi: kuormakirjaTiedostot[i].nimi, b64: lueBase64(kuormakirjaTiedostot[i].data) });
+      if ((t || '').replace(/\s/g, '').length >= 40 || !kuormakirjaTiedostot[i]) return;
+      var pt = kuormakirjaTiedostot[i].tiedot;
+      // Palvelin on jo lukenut skannatun kuormakirjan AI:llä: käytetään sitä (ei toista AI-lukua kuvista)
+      if (pt && pt.tyyppi === 'ai' && Array.isArray(pt.kuormat) && pt.kuormat.length) { palvelinLuetut.push(pt); tekstit[i] = palvelinTeksti(pt); return; }
+      skannatut.push({ nimi: kuormakirjaTiedostot[i].nimi, b64: lueBase64(kuormakirjaTiedostot[i].data) });
     });
     naytaStatus(skannatut.length ? '🤖 AI lukee ' + skannatut.length + ' skannattua kuormakirjaa kuvina...' : '🤖 AI analysoi kuormakirjoja...', 'white');
     
@@ -1984,6 +2104,20 @@ async function tuoKuormakirjat(input, valmiit) {
       tiedot.totBetoni = muuM3;
     }
     // Skannatut: kuormat, määrä ja ajat AI:n lukemina (koodi ei voi laskea niitä tekstistä)
+    if (palvelinLuetut.length) {
+      // Kuormat, pumppu ja huomiot palvelimen AI-luvusta; AI:lle meni vain teksti betonin ominaisuuksia varten
+      // Mukana voi olla myös käsin tuotuja skannattuja, jotka AI luki juuri kuvista: niiden kuormat säilytetään
+      var kuvista = skannatut.length && Array.isArray(tiedot.kuormat) ? tiedot.kuormat : [];
+      var phuom = skannatut.length ? (tiedot.huomiot || []).slice() : [];
+      tiedot.kuormat = kuvista.slice();
+      palvelinLuetut.forEach(function(pt) {
+        (pt.kuormat || []).forEach(function(k) { tiedot.kuormat.push(k); });
+        (pt.huomiot || []).forEach(function(h) { phuom.push(h); });
+        if (pt.pumppu && !tiedot.pumppu) tiedot.pumppu = pt.pumppu;
+      });
+      tiedot.huomiot = phuom; tiedot.totBetoni = null;
+      skannatut = skannatut.concat(palvelinLuetut); // haara alla käsittelee kuormat samoin kuin kuvista luetut
+    }
     if (skannatut.length && schwenkMaara === 0 && kaikki_m3.length === 0 && Array.isArray(tiedot.kuormat) && tiedot.kuormat.length) {
       var lukuS = function(v) { var n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : null; };
       var aikaS = function(v) { var m = String(v || '').match(/(\d{1,2})[:.,](\d{2})/); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; };
@@ -1994,9 +2128,11 @@ async function tuoKuormakirjat(input, valmiit) {
         if (kuorma.purkuLoppuu) kaikki_paattyi.push(kuorma.purkuLoppuu);
       });
       var summaS = kuormaLista.reduce(function(a, k) { return a + (k.m3 || 0); }, 0);
-      if (!(lukuS(tiedot.totBetoni) > 0)) tiedot.totBetoni = summaS;
+      // Käsin kirjoitettu "toimitettu yhteensä" (suurin) on luotettavampi kuin kuormien summa, jos kuorma puuttuu välistä
+      var kumMax = kuormaLista.reduce(function(a, k) { return Math.max(a, k.kum || 0); }, 0);
+      if (!(lukuS(tiedot.totBetoni) > 0)) tiedot.totBetoni = kumMax > summaS ? kumMax : summaS;
       var palautusS = lukuS(tiedot.palautus);
-      tuontiHuomio = ' 📷 Skannattu kuormakirja luettu kuvana: ' + kuormaLista.length + ' kuormaa · ' + String(Math.round(summaS * 100) / 100).replace('.', ',') + ' m³' +
+      tuontiHuomio = (palvelinLuetut.length ? ' 🤖 Skannattu kuormakirja (luettu palvelimella AI:llä): ' : ' 📷 Skannattu kuormakirja luettu kuvana: ') + kuormaLista.length + ' kuormaa · ' + String(Math.round(summaS * 100) / 100).replace('.', ',') + ' m³' +
         (palautusS ? ' · palautus tehtaalle ' + String(palautusS).replace('.', ',') + ' m³' : '') + '.' +
         ((tiedot.huomiot || []).length ? ' ' + tiedot.huomiot.join(' ') : '') + ' ⚠️ Tarkista käsin kirjoitetut ajat ja määrät lapuista.';
     }
@@ -2102,6 +2238,7 @@ async function luoZipJaLataa() {
     // Generoi pöytäkirja PDF:ksi html2pdf:llä
     naytaStatus('⏳ Luodaan pöytäkirja-PDF...', 'white');
     var pdfBlob = null;
+    valmistelePdf();
     try {
       var element = document.getElementById('poyrakirjaLomake');
       var opt = {
@@ -2111,11 +2248,12 @@ async function luoZipJaLataa() {
         html2canvas: { scale: 2, useCORS: true, logging: false },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
       };
-      pdfBlob = await html2pdf().set(opt).from(element).outputPdf('blob');
+      pdfBlob = await teePdf(opt);
     } catch(e) {
       console.warn('PDF virhe:', e.message || e);
       pdfBlob = null;
     }
+    palautaPdf();
         if (pdfBlob) zip.file(zipNimi + '_poyrakirja.pdf', pdfBlob);
     else naytaStatus('ℹ️ ZIP luotu ilman pöytäkirja-PDF:ää', 'white');
     
@@ -2141,19 +2279,21 @@ async function luoZipJaLataa() {
         var tallennettava = pdfBlob;
         var RAJA = 700000; // Firestore: dokumentti max 1 MiB, base64 kasvattaa kokoa ~33 %
         if (tallennettava.size > RAJA) {
+          valmistelePdf();
           // Pienennä PDF:n laatua tallennusta varten (ladattava ZIP säilyttää täyslaatuisen)
           var asetukset = [{ scale: 1.5, quality: 0.8 }, { scale: 1.2, quality: 0.65 }, { scale: 1, quality: 0.5 }];
           for (var ai = 0; ai < asetukset.length && tallennettava.size > RAJA; ai++) {
             try {
-              tallennettava = await html2pdf().set({
+              tallennettava = await teePdf({
                 margin: 0,
                 filename: 'poyrakirja.pdf',
                 image: { type: 'jpeg', quality: asetukset[ai].quality },
                 html2canvas: { scale: asetukset[ai].scale, useCORS: true, logging: false },
                 jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-              }).from(document.getElementById('poyrakirjaLomake')).outputPdf('blob');
+              });
             } catch (pe) { console.warn('PDF:n pienennys epäonnistui:', pe); break; }
           }
+          palautaPdf();
         }
         if (tallennettava.size > RAJA) {
           tallennusHuomio = ' ⚠️ Pöytäkirja-PDF on liian suuri tallennettavaksi projektille (' + Math.round(tallennettava.size / 1000) + ' kt). Se on mukana ladatussa ZIP:ssä.';
