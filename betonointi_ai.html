@@ -878,7 +878,22 @@ function palautaPdf() {
 // valinnat (Kyllä/Ei-kentät tyhjenivät, ja valulle tallentui null). Valinnat palautetaan jokaisen PDF:n jälkeen.
 async function teePdf(asetukset) {
   var valitut = Array.prototype.filter.call(document.querySelectorAll('#poyrakirjaLomake input[type=radio]'), function(r) { return r.checked; });
-  try { return await html2pdf().set(asetukset).from(document.getElementById('poyrakirjaLomake')).outputPdf('blob'); }
+  try {
+    // Pöytäkirja on aina yksi A4-sivu: jos lomake on hieman sivua korkeampi (eri fontit, näytön skaalaus), html2pdf
+    // tekisi lähes tyhjän toisen sivun. Silloin kuva sovitetaan yhdelle sivulle (pienennetään, keskitetään).
+    var w = html2pdf().set(asetukset).from(document.getElementById('poyrakirjaLomake')).toPdf();
+    var pdf = await w.get('pdf');
+    if (pdf.getNumberOfPages() > 1) {
+      var canvas = await w.get('canvas');
+      var leveys = 210, korkeus = canvas.height * 210 / canvas.width;
+      if (korkeus > 297) { leveys = 210 * 297 / korkeus; korkeus = 297; }
+      var kuva = canvas.toDataURL('image/jpeg', (asetukset.image && asetukset.image.quality) || 0.95);
+      pdf.addPage();
+      while (pdf.getNumberOfPages() > 1) pdf.deletePage(1);
+      pdf.addImage(kuva, 'JPEG', (210 - leveys) / 2, 0, leveys, korkeus);
+    }
+    return pdf.output('blob');
+  }
   finally { valitut.forEach(function(r) { r.checked = true; }); }
 }
 window.addEventListener('beforeprint', valmistelePdf);
