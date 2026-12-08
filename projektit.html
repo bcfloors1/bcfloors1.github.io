@@ -3497,6 +3497,8 @@ function valuKestoTeksti(min) { return min == null ? '' : Math.floor(min / 60) +
 function valuTila(v) {
   var k = v.kuittaus || {};
   if (v.lukittu) return { luokka: 'valu-lukittu', teksti: 'Lukittu' };
+  // Alihankkija leimasi vain ajat/kuvat eikä painanut Tallenna (kirjaaja puuttuu)
+  if (!k.kirjaaja && k.pintaPaattyi && k.valmis !== true) return { luokka: 'valu-kesken', teksti: 'Alihankkija ei täyttänyt lomaketta (vain ajat)' };
   if (k.tallennettu && k.valmis === false) return { luokka: 'valu-kesken', teksti: 'Kesken – puuttuu ' + ((k.puuttuu || []).length || '?') };
   if (k.tallennettu && k.valmis === true) return { luokka: 'valu-kuitattu', teksti: 'Kuitattu' };
   if (k.tallennettu && k.pintaPaattyi) return { luokka: 'valu-kuitattu', teksti: 'Kuitattu' };

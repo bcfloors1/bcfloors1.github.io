@@ -70,6 +70,7 @@ input.puuttuu { border-color: #DC2626 !important; background: #FEF2F2 !important
 .yhteenveto-rivi span:first-child { color: #3D4A57; }
 .yhteenveto-rivi span:last-child { font-weight: 600; text-align: right; }
 .ok-ympyra { width: 64px; height: 64px; border-radius: 32px; background: #EEF6EE; display: flex; align-items: center; justify-content: center; margin: 0 auto; }
+#jatkaMerkki { scroll-margin-top: 84px; }
 .ilmoitus { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #1A2530; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 50; display: none; max-width: 90vw; }
 </style>
 </head>
@@ -143,6 +144,8 @@ var T = {
     puuttuu: 'Puuttuu', keskenOtsikko: 'Kuittaus tallennettu, mutta se on kesken',
     keskenOhje: 'Täydennä puuttuvat tiedot, kun ne ovat tiedossa (esim. pintatyön päättyminen).',
     taydenna: 'Täydennä kuittausta',
+    jatkaOtsikko: 'Pintatyö merkitty päättyneeksi – kuittaus ei ole vielä valmis',
+    jatkaOhje: 'Täytä vielä alla olevat kohdat (porukka, lämpötilat, hoitoaineet, havainnot) ja kirjoita nimesi. Paina lopuksi oranssia Tallenna-nappia sivun alareunassa.',
     p_pintaAlkoi: 'Pintatyö alkoi', p_pintaPaattyi: 'Pintatyö päättyi', p_jalkihoitoaine: 'Jälkihoitoaine', p_valihoitoaine: 'Välihoitoaine',
     p_valumiehet: 'Valumiehet', p_pintamiehet: 'Pintamiehet', p_lampoAlku: 'Lämpötila valun alussa',
     p_lampoLoppu: 'Lämpötila valun lopussa', p_lampoPinta: 'Lämpötila pintatyön aikana', p_havainnot: 'Havainnot',
@@ -172,6 +175,8 @@ var T = {
     puuttuu: 'Puudu', keskenOtsikko: 'Kinnitus salvestatud, kuid see on pooleli',
     keskenOhje: 'Täienda puuduvad andmed, kui need on teada (nt pinnatöö lõpp).',
     taydenna: 'Täienda kinnitust',
+    jatkaOtsikko: 'Pinnatöö lõpp märgitud – kinnitus ei ole veel valmis',
+    jatkaOhje: 'Täida veel allolevad väljad (meeskond, temperatuurid, hooldusained, tähelepanekud) ja kirjuta oma nimi. Lõpuks vajuta lehe allosas olevat oranži nuppu Salvesta.',
     p_pintaAlkoi: 'Pinnatöö algus', p_pintaPaattyi: 'Pinnatöö lõpp', p_jalkihoitoaine: 'Järelhooldusaine', p_valihoitoaine: 'Vahehooldusaine',
     p_valumiehet: 'Betoneerijad', p_pintamiehet: 'Pinnatöölised', p_lampoAlku: 'Temperatuur valu alguses',
     p_lampoLoppu: 'Temperatuur valu lõpus', p_lampoPinta: 'Temperatuur pinnatöö ajal', p_havainnot: 'Tähelepanekud',
@@ -306,6 +311,8 @@ function askel(kentta, otsake) {
 function lomake() {
   var k = kuittaus();
   var h = kohdeKortti();
+  // Ajat leimattu, mutta lomaketta ei ole tallennettu (nimi puuttuu): selvä kehotus jatkaa
+  if (k.pintaPaattyi && !k.kirjaaja) h += '<div class="kesken-merkki" id="jatkaMerkki" role="status"><b>' + esc(t('jatkaOtsikko')) + '</b><br>' + esc(t('jatkaOhje')) + '</div>';
   var puute = naytaPuutteet ? puuttuvat() : [];
   function pk(kentat) { return kentat.some(function(x) { return puute.indexOf(x) >= 0; }) ? ' puuttuu-kortti' : ''; }
 
@@ -466,6 +473,8 @@ function tallennaAika(kentta, hhmm) {
   }
   return paivita(m).then(function() {
     muokattavaAika = null; render(); ilmoita(t('aikaTallennettu') + ': ' + nayttoAika(hhmm));
+    var jm = document.getElementById('jatkaMerkki');
+    if (kentta === 'pintaPaattyi' && jm) jm.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }).catch(function(e) { console.error(e); alert(t('virhe')); });
 }
 
