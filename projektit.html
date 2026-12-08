@@ -3651,6 +3651,15 @@ function whatsAppOsoite(v, tyyppi) {
 function avaaWhatsApp(v) {
   var tyyppi = puhelinTyyppi();
   var osoite = whatsAppOsoite(v, tyyppi);
+  // Puhelimessa ilman työnjohtajan numeroa: puhelimen jakovalikko, jonka yläriviltä löytyvät
+  // usein käytetyt WhatsApp-ryhmät (Betonas, Betolatt). WhatsApp-linkki ei voi avata ryhmää suoraan.
+  var num = waNumero(v.alihankkija && v.alihankkija.puhelin);
+  if (tyyppi && !num && navigator.share) {
+    navigator.share({ text: valuViesti(v) }).catch(function(e) {
+      if (!e || e.name !== 'AbortError') location.href = osoite; // jako ei toiminut → WhatsAppin vastaanottajavalinta
+    });
+    return;
+  }
   if (tyyppi) location.href = osoite; else window.open(osoite, '_blank');
 }
 
