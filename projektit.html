@@ -160,6 +160,12 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .valu-kaynnissa{background:#dbeafe;color:#0b4a8f;}
 .valu-kuitattu{background:#dcfce7;color:#14602d;}
 .valu-kesken{background:#fff4dc;color:#7a4b00;}
+.valu-tanaan{background:#006CB1;color:#fff;}
+/* Tämän päivän valu korostettuna, eilisen pöytäkirja odottaa */
+.pk-rivi.valu-rivi-tanaan{background:#eff6ff;box-shadow:inset 4px 0 0 #006CB1;}
+.pk-rivi.valu-rivi-eilen{box-shadow:inset 4px 0 0 #e8a020;}
+.valu-paiva-merkki{font-size:10.5px;font-weight:800;letter-spacing:.8px;color:#006CB1;}
+.valu-rivi-eilen .valu-paiva-merkki{color:#b45309;}
 .pt-vihje{font-size:12px;color:#64748b;margin:2px 0 6px;line-height:1.4;}
 .kk-yhteenveto{margin:10px 14px 4px;padding:9px 12px;border-radius:8px;background:#f1f5f9;color:#334155;font-size:13px;line-height:1.5;}
 .kk-yht-ok{background:#ecfdf5;color:#14532d;}
@@ -243,7 +249,13 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .sp-meta{font-size:11px;color:#64748b;margin-top:2px;}
 .sp-merkki{font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;background:#dcfce7;color:#166534;margin-left:6px;}
 @media (max-width:560px){
-  .pk-tabs{flex-wrap:wrap;gap:6px;border-bottom:none;overflow:visible;margin-top:12px;}
+  .pk-tabs{flex-wrap:nowrap;gap:6px;border-bottom:none;overflow-x:auto;margin-top:12px;padding-bottom:2px;}
+  /* Avatussa kortissa määrät näkyvät välilehdissä: otsikon määrämerkit piiloon */
+  .proj-card.auki .pk-chip[data-chip="valu"],.proj-card.auki .pk-chip[data-chip="mk"],.proj-card.auki .pk-chip[data-chip="tark"],.proj-card.auki .pk-chip[data-chip="dok"]{display:none;}
+  /* Yläpalkki mahtuu: API-asetus vain tietokoneella, napit ilman tekstiä */
+  .bcf-topbar .api-nappi,.bcf-topbar .bcf-topbar-sub{display:none;}
+  .bcf-topbar-right{gap:6px;flex-wrap:nowrap;}
+  .bcf-topbar .bca-ulos.bca-upotettu{padding:5px 8px;}
   .pk-tab{border:1px solid #cbd5e1;border-radius:999px;margin:0;padding:7px 11px;background:white;font-size:12.5px;}
   .pk-tab.on{background:#006CB1;border-color:#006CB1;color:white;}
   .pk-tab.on .pk-tab-n{background:rgba(255,255,255,.22);color:white;}
@@ -305,7 +317,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
       <span class="ah-teksti">Alihankkijat</span>
     </button>
-    <button onclick="asetaApiAvain()" class="bcf-btn bcf-btn-ghost bcf-btn-sm">
+    <button onclick="asetaApiAvain()" class="bcf-btn bcf-btn-ghost bcf-btn-sm api-nappi">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
       API
     </button>
@@ -1832,7 +1844,10 @@ function paivitaKortti(id) {
     // Tehdyt ja tämän päivän valut ensin (uusin ensin), tulevat varaukset omana ryhmänään (lähin ensin)
     var tehdyt = valut.filter(function(v) { return !valuTuleva(v); });
     var tulevat = valut.filter(valuTuleva).sort(function(a, b) { return (a.pvm || '').localeCompare(b.pvm || ''); });
-    if (vEl) vEl.innerHTML = (tehdyt.length || !tulevat.length ? pkLyhyt(id, 'valut', tehdyt.map(function(v) { return valuRiviHtml(id, v); }), 'Ei valuja vielä. Luo valu ja jaa kuittauslinkki alihankkijalle.') : '') +
+    var lask = tehdyt.filter(function(v) { return laskuttamatta(id, v); });
+    var laskM2 = lask.reduce(function(s, v) { return s + (Number(v.m2) || 0); }, 0);
+    if (vEl) vEl.innerHTML = (lask.length ? '<div class="pk-alaotsikko" style="color:#b45309" title="Tee mittakirja ja valitse + Valuista">💶 Laskuttamatta ' + lask.length + (lask.length === 1 ? ' valu' : ' valua') + (laskM2 ? ' · n. ' + laskM2.toLocaleString('fi-FI') + ' m²' : '') + '</div>' : '') +
+      (tehdyt.length || !tulevat.length ? pkLyhyt(id, 'valut', tehdyt.map(function(v) { return valuRiviHtml(id, v); }), 'Ei valuja vielä. Luo valu ja jaa kuittauslinkki alihankkijalle.') : '') +
       (tulevat.length ? '<div class="pk-alaotsikko">Tulevat varaukset (' + tulevat.length + ')</div>' + pkLyhyt(id, 'tulevat', tulevat.map(function(v) { return valuRiviHtml(id, v); }), '') : '');
   } else if (valut && valut.virhe) {
     nayttoMerkki(chip('valu'), 1, 'Valut ?');
@@ -3497,6 +3512,8 @@ function valuKestoTeksti(min) { return min == null ? '' : Math.floor(min / 60) +
 function valuTila(v) {
   var k = v.kuittaus || {};
   if (v.lukittu) return { luokka: 'valu-lukittu', teksti: 'Lukittu' };
+  // Tämän päivän valu: ei "kesken"-tilaa ennen kuin pintatyö on päättynyt
+  if (v.pvm === valuTanaan() && !k.pintaPaattyi) return k.pintaAlkoi ? { luokka: 'valu-kaynnissa', teksti: 'Pintatyö käynnissä' } : { luokka: 'valu-tanaan', teksti: 'Tänään – pintatyö ei alkanut' };
   // Alihankkija leimasi vain ajat/kuvat eikä painanut Tallenna (kirjaaja puuttuu)
   if (!k.kirjaaja && k.pintaPaattyi && k.valmis !== true) return { luokka: 'valu-kesken', teksti: 'Alihankkija ei täyttänyt lomaketta (vain ajat)' };
   if (k.tallennettu && k.valmis === false) return { luokka: 'valu-kesken', teksti: 'Kesken – puuttuu ' + ((k.puuttuu || []).length || '?') };
@@ -3509,6 +3526,50 @@ function valuTila(v) {
 }
 // Tuleva valu = valupäivä on tämän päivän jälkeen (varattu kalenterista tai etukäteen)
 function valuTanaan() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+// Pöytäkirja tehdään seuraavana aamuna: korostetaan lukitsemattomat valut viimeisen viikon ajalta
+function valuEilen() { var d = new Date(); d.setDate(d.getDate() - 7); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+// ── Laskutus: mittakirjan rivi ↔ valu ──
+// Rivillä valuId (mitta.html "+ Valuista", 8.12.2026 alkaen). Vanhat rivit päätellään: sama päivä, m²-rivi ja
+// kuvauksessa valun rakennetyypin tunnus (esim. "Pos 1, AP 1").
+var LASKUTUS_ALKAEN = '2026-11-01';
+function tunnusTokenit(s) { return (String(s || '').toLowerCase().match(/[a-zäöå0-9]+(?:[.,][0-9]+)*/g) || []).map(function(x) { return x.replace(',', '.'); }); }
+function sisaltaaTunnuksen(teksti, tunnus) {
+  var a = tunnusTokenit(teksti), b = tunnusTokenit(tunnus);
+  if (!b.length) return false;
+  for (var i = 0; i + b.length <= a.length; i++) { var ok = true; for (var j = 0; j < b.length; j++) if (a[i + j] !== b[j]) { ok = false; break; } if (ok) return true; }
+  return false;
+}
+function valunLaskutus(projektinId, v) {
+  var lista = mkCache[projektinId];
+  if (!Array.isArray(lista)) return null;
+  var paras = null, arvo = { allekirjoitettu: 3, lahetetty: 2, luonnos: 1 };
+  function ehdokas(mk, r, paatelty) { if (!paras || (arvo[mk.tila] || 0) > (arvo[paras.mk.tila] || 0)) paras = { mk: mk, rivi: r, paatelty: paatelty }; }
+  lista.forEach(function(mk) { if (mk.tila === 'mitatoity') return; (mk.rivit || []).forEach(function(r) { if (r.valuId === v._id) ehdokas(mk, r, false); }); });
+  if (paras) return paras;
+  var pvmFi = valuPvmFi(v.pvm), tunnus = v.rakennetyyppi && v.rakennetyyppi.tunnus;
+  lista.forEach(function(mk) {
+    if (mk.tila === 'mitatoity') return;
+    (mk.rivit || []).forEach(function(r) {
+      if (r.valuId || !/m²|m2/.test(r.yksikko || '')) return;
+      var m = String(r.pvm || '').match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+      if (!m || ('0' + m[1]).slice(-2) + '.' + ('0' + m[2]).slice(-2) + '.' + m[3] !== pvmFi) return;
+      if (tunnus && !sisaltaaTunnuksen(r.kuvaus, tunnus)) return;
+      ehdokas(mk, r, true);
+    });
+  });
+  return paras;
+}
+function laskuttamatta(projektinId, v) {
+  return !valuTuleva(v) && v.pvm && v.pvm < valuTanaan() && v.pvm >= LASKUTUS_ALKAEN && Array.isArray(mkCache[projektinId]) && !valunLaskutus(projektinId, v);
+}
+function laskutusTeksti(projektinId, v) {
+  var l = valunLaskutus(projektinId, v);
+  if (l) {
+    var tila = l.mk.tila === 'allekirjoitettu' ? 'Laskutettu' : l.mk.tila === 'lahetetty' ? 'Mittakirjassa (odottaa allekirjoitusta)' : 'Mittakirjaluonnoksessa';
+    return '<span style="color:#14602d" title="' + (l.paatelty ? 'Päätelty mittakirjan päivämäärästä ja kuvauksesta' : 'Mittakirjan rivi on tehty tästä valusta') + '">💶 ' + tila + ' ' + esc(l.mk.pvm || '') + (l.rivi && l.rivi.maara ? ' · ' + esc(String(l.rivi.maara).replace('.', ',')) + ' ' + esc(l.rivi.yksikko || '') : '') + '</span>';
+  }
+  return laskuttamatta(projektinId, v) ? '<span style="color:#b45309;font-weight:600">💶 Laskuttamatta</span>' : '';
+}
 function valuTuleva(v) { return !!(v && v.pvm && v.pvm > valuTanaan()); }
 
 function lataaProjektinValut(projektinId) {
@@ -3543,17 +3604,22 @@ function valuRiviHtml(projektinId, v) {
   var tk = valunTarkastus(projektinId, v._id);
   var tuleva = valuTuleva(v);
   if (tk) lisa.push('<span style="color:#16a34a;font-weight:600">✓ Tarkastettu</span>');
-  return '<div class="pk-rivi"><span class="pk-pvm">' + valuPvmFi(v.pvm) + '</span>' +
+  var lt = laskutusTeksti(projektinId, v); if (lt) lisa.push(lt);
+  var tanaan = v.pvm === valuTanaan();
+  // Eilinen (tai aiempi) valu, jonka pöytäkirja on tekemättä
+  var eilen = !tuleva && !tanaan && !v.lukittu && v.pvm >= valuEilen();
+  var avaa = '<button type="button" class="mk-btn ' + (tuleva ? 'mk-btn-primary' : 'mk-btn-outline') + '" data-act="avaaValu" data-valu="' + esc(v._id) + '">Avaa</button>';
+  var tarkastus = !tk && !v.lukittu ? '<button type="button" class="mk-btn ' + (tanaan ? 'mk-btn-primary' : 'mk-btn-outline') + '" data-act="raudoitus" data-id="' + esc(projektinId) + '" data-valu="' + esc(v._id) + '">Tarkastus</button>' : '';
+  var poytakirja = '<button type="button" class="mk-btn ' + (eilen ? 'mk-btn-primary' : 'mk-btn-outline') + '" data-act="betonointi" data-id="' + esc(projektinId) + '" data-valu="' + esc(v._id) + '">Pöytäkirja</button>';
+  var whatsapp = v.lukittu ? '' : '<button type="button" class="mk-btn mk-btn-green" data-act="jaaValu" data-valu="' + esc(v._id) + '">WhatsApp</button>';
+  // Napit päivän työn järjestyksessä: tänään tarkastus ja kuittauslinkki, eilen pöytäkirja
+  var napit = tuleva ? avaa : tanaan ? tarkastus + whatsapp + avaa : eilen ? poytakirja + avaa + tarkastus + whatsapp : avaa + tarkastus + poytakirja + whatsapp;
+  return '<div class="pk-rivi' + (tanaan ? ' valu-rivi-tanaan' : eilen ? ' valu-rivi-eilen' : '') + '">' +
+    (tanaan ? '<span class="valu-paiva-merkki" style="flex-basis:100%">TÄNÄÄN</span>' : eilen ? '<span class="valu-paiva-merkki" style="flex-basis:100%">PÖYTÄKIRJA TEKEMÄTTÄ</span>' : '') +
+    '<span class="pk-pvm">' + valuPvmFi(v.pvm) + '</span>' +
     '<span class="valu-badge ' + tila.luokka + '">' + tila.teksti + '</span>' +
     (lisa.length ? '<span class="pk-lisa">' + lisa.join(' · ') + '</span>' : '') +
-    '<span class="pk-grow"></span><div class="pk-rivi-napit">' +
-    '<button type="button" class="mk-btn mk-btn-primary" data-act="avaaValu" data-valu="' + esc(v._id) + '">Avaa</button>' +
-    // Tuleva varaus: vain Avaa (tarkastus, kuittauslinkki ja pöytäkirja valupäivänä; linkin kopiointi valun tiedoissa)
-    (tuleva ? '' :
-      (!tk && !v.lukittu ? '<button type="button" class="mk-btn mk-btn-outline" data-act="raudoitus" data-id="' + esc(projektinId) + '" data-valu="' + esc(v._id) + '">Tarkastus</button>' : '') +
-      '<button type="button" class="mk-btn mk-btn-outline" data-act="betonointi" data-id="' + esc(projektinId) + '" data-valu="' + esc(v._id) + '">Pöytäkirja</button>' +
-      (v.lukittu ? '' : '<button type="button" class="mk-btn mk-btn-green" data-act="jaaValu" data-valu="' + esc(v._id) + '">WhatsApp</button>')) +
-    '</div></div>';
+    '<span class="pk-grow"></span><div class="pk-rivi-napit">' + napit + '</div></div>';
 }
 
 function avaaUusiValu(projektinId) {

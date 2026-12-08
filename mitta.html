@@ -295,7 +295,14 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   .bcf-topbar { flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
   .bcf-topbar-right { flex-wrap: wrap; justify-content: flex-end; gap: 6px; width: 100%; }
 }
-@media print { .sanelu-btn, .sanelu-tausta { display:none !important; } }
+@media print { .sanelu-btn, .sanelu-tausta, .vr-btn { display:none !important; } }
+.vr-btn { margin-left: 6px; }
+.vr-rivi { display:flex; align-items:flex-start; gap:10px; border:1.5px solid #e0e3e8; border-radius:10px; padding:9px 11px; margin-bottom:8px; cursor:pointer; font-size:0.85rem; line-height:1.4; }
+.vr-rivi input { width:18px; height:18px; margin-top:2px; flex:none; }
+.vr-rivi.laskutettu { opacity:0.55; }
+.vr-rivi b { font-weight:700; }
+.vr-meta { font-size:0.75rem; color:#64748b; }
+.vr-varoitus { color:#b45309; font-weight:700; }
 
 /* ── Rivin selite (valinnainen lisäteksti kuvauksen alle) ── */
 .selite { display:none; width:100%; margin-top:3px; padding:3px 5px; border:1px dashed #c8d0d8; border-radius:3px; font-family:inherit; font-size:10.5px; color:#1a2530; background:#fbfcfd; resize:none; overflow:hidden; line-height:1.35; min-height:22px; }
@@ -471,7 +478,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
         </tr>
       </tfoot>
     </table>
-    <button class="add-row-btn" onclick="addRow()">+ Lisää rivi</button><button class="sanelu-btn" onclick="avaaSanelu()">🎤 Sanelu</button>
+    <button class="add-row-btn" onclick="addRow()">+ Lisää rivi</button><button class="sanelu-btn" onclick="avaaSanelu()">🎤 Sanelu</button><button class="add-row-btn vr-btn" onclick="avaaValuista()" title="Lisää rivit projektin valuista (päivä, tarjoushinta rakennetyypin mukaan, m²)">+ Valuista</button><button class="add-row-btn vr-btn" onclick="avaaLisarivit()" title="Kopioi edellisen mittakirjan lisärivit ilman määriä">+ Edellisen lisärivit</button>
   </div>
 
   <!-- ALLEKIRJOITUKSET -->
@@ -667,6 +674,7 @@ document.addEventListener('DOMContentLoaded', function() {
           var priceEl = document.getElementById('price_' + rid);
           if (priceEl) priceEl.value = r.hinta || '';
           asetaSelite(rid, r.selite || '');
+          if (r.valuId) document.getElementById('row_' + rid).dataset.valu = r.valuId;
           calcRow(rid);
         });
         if (rivitData.length === 0) { addRow(); addRow(); addRow(); addRow(); }
@@ -918,7 +926,7 @@ function markEmptyRows() {
     var hasDesc = desc && desc.value && desc.value.trim() !== '';
     var hasQty = qty && parseFloat(qty.value) !== 0 && !isNaN(parseFloat(qty.value));
     var hasPrice = price && parseFloat(price.value) !== 0 && !isNaN(parseFloat(price.value));
-    var isEmpty = !hasDesc && !hasQty && !hasPrice;
+    var isEmpty = (!hasDesc && !hasQty && !hasPrice) || (!!tr.dataset.lisa && !hasQty);
     tr.classList.toggle('empty-row', isEmpty);
   });
   // Merkitse td-solut joissa on select (fallback :has()-selectorille)
@@ -1025,16 +1033,19 @@ function keraaRivitData() {
     var yksikko = unitEl  ? unitEl.value  : '';
     var hinta   = priceEl ? priceEl.value : '';
     if (!kuvaus && !maara) return; // tyhjä rivi
+    if (tr.dataset.lisa && !String(maara).trim()) return; // kopioitu lisärivi, jolle ei annettu määrää
     var seliteEl = tr.querySelector('textarea.selite');
     var selite = seliteEl ? seliteEl.value.trim() : '';
-    rivit.push({
+    var rivi = {
       selite:  selite,
       pvm:     dateEl ? (dateEl.getAttribute('data-fi') || dateEl.value.split('-').reverse().join('.')) : '',
       kuvaus:  kuvaus,
       maara:   maara,
       yksikko: yksikko,
       hinta:   hinta
-    });
+    };
+    if (tr.dataset.valu) rivi.valuId = tr.dataset.valu; // rivi tehty valusta (laskutuksen seuranta)
+    rivit.push(rivi);
   });
   return rivit;
 }
@@ -1360,6 +1371,8 @@ function keraaLuonnos() {
       var el = document.getElementById(p+rid);
       if (el) kentat[p+rid] = el.value;
     });
+    if (tr.dataset.valu) kentat['valu_' + rid] = tr.dataset.valu;
+    if (tr.dataset.lisa) kentat['lisa_' + rid] = '1';
   });
   var sig1 = document.getElementById('sig1');
   var sig2 = document.getElementById('sig2');
@@ -1395,6 +1408,8 @@ function tyhjennaLuonnos() {
 function palautaLuonnos(l) {
   while (rowCount < l.rowCount) addRow();
   Object.keys(l.kentat).forEach(function(id){
+    if (id.indexOf('valu_') === 0) { var tr = document.getElementById('row_' + id.slice(5)); if (tr) tr.dataset.valu = l.kentat[id]; return; }
+    if (id.indexOf('lisa_') === 0) { var tr2 = document.getElementById('row_' + id.slice(5)); if (tr2) tr2.dataset.lisa = '1'; return; }
     var el = document.getElementById(id);
     if (el) el.value = l.kentat[id];
   });
@@ -1851,9 +1866,179 @@ function lisaaSaneluRivit() {
   naytaIlmoitus('🎤 ' + (valitut.length === 1 ? '1 rivi lisätty' : valitut.length + ' riviä lisätty'), 'ok');
 }
 </script>
+<script>
+// ── Rivit valuista ja edellisen mittakirjan lisärivit ─────────────
+// Valusta tehty rivi tallentaa valuId:n, jolloin Projektipankki näyttää valun laskutuksen tilan.
+var vrTila = { tyyppi: '', rivit: [] };
+function vrProjekti() { return aktiivinenProjektiId || new URLSearchParams(location.search).get('projekti') || (document.getElementById('projektiValinta') || {}).value || ''; }
+function vrNykyinenId() { var q = new URLSearchParams(location.search); return luonnosDokumenttiId || q.get('muokkaa') || q.get('id') || ''; }
+function vrFi(iso) { var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; }
+function vrTokenit(x) { return (String(x || '').toLowerCase().match(/[a-zäöå0-9]+(?:[.,][0-9]+)*/g) || []).map(function(t) { return t.replace(',', '.'); }); }
+function vrSisaltaa(teksti, tunnus) {
+  var a = vrTokenit(teksti), b = vrTokenit(tunnus);
+  if (!b.length) return false;
+  for (var i = 0; i + b.length <= a.length; i++) { var ok = true; for (var j = 0; j < b.length; j++) if (a[i + j] !== b[j]) { ok = false; break; } if (ok) return true; }
+  return false;
+}
+// Tarjoushinta valun rakennetyypin tunnuksella ("Pos 1, AP 1" ei osu riviin "Pos 1, AP 1.2")
+function vrHinta(tunnus) {
+  if (!tunnus) return null;
+  var osumat = (tarjousHinnat || []).filter(function(h) { return vrSisaltaa(h.nimi, tunnus); });
+  return osumat.length === 1 ? osumat[0] : (osumat.filter(function(h) { return /m²|m2/.test(h.yksikko || ''); })[0] || osumat[0] || null);
+}
+function suljeVr() { document.getElementById('vrModal').style.display = 'none'; }
+function vrAvaa(otsikko, ohje) {
+  document.getElementById('vrOtsikko').textContent = otsikko;
+  document.getElementById('vrOhje').textContent = ohje;
+  document.getElementById('vrLista').innerHTML = '<div class="sanelu-tila">Haetaan…</div>';
+  document.getElementById('vrVirhe').textContent = '';
+  document.getElementById('vrModal').style.display = 'flex';
+}
+function vrHaeMittakirjat(pid) {
+  return fbDb2.collection('mittakirjat').where('projektiId', '==', pid).get().then(function(snap) {
+    var l = []; var nyk = vrNykyinenId();
+    snap.forEach(function(d) { var x = d.data(); x._id = d.id; if (d.id !== nyk && x.tila !== 'mitatoity') l.push(x); });
+    l.sort(function(a, b) { return String(b.lahetetty || '').localeCompare(String(a.lahetetty || '')); });
+    return l;
+  });
+}
+function avaaValuista() {
+  var pid = vrProjekti();
+  if (!pid) { naytaIlmoitus('Valitse ensin projekti', 'err'); return; }
+  vrTila = { tyyppi: 'valut', rivit: [] };
+  vrAvaa('Rivit valuista', 'Valitse laskutettavat valut. Jokaisesta tulee oma rivi valun päivämäärällä, tarjoushinnalla rakennetyypin mukaan ja valun m²:llä. Määriä voi muuttaa lisäyksen jälkeen.');
+  var omat = {};
+  document.querySelectorAll('#tableBody tr').forEach(function(tr) { if (tr.dataset.valu) omat[tr.dataset.valu] = true; });
+  Promise.all([fbDb2.collection('valut').where('projektiId', '==', pid).get(), vrHaeMittakirjat(pid)]).then(function(r) {
+    var laskutettu = {};
+    r[1].forEach(function(mk) { (mk.rivit || []).forEach(function(x) { if (x.valuId && !laskutettu[x.valuId]) laskutettu[x.valuId] = mk; }); });
+    var tanaan = new Date(); var tIso = tanaan.getFullYear() + '-' + ('0' + (tanaan.getMonth() + 1)).slice(-2) + '-' + ('0' + tanaan.getDate()).slice(-2);
+    var valut = [];
+    r[0].forEach(function(d) { var v = d.data(); v._id = d.id; if (v.pvm && v.pvm <= tIso && !omat[v._id]) valut.push(v); });
+    valut.sort(function(a, b) { return b.pvm.localeCompare(a.pvm); });
+    // Vanhat rivit ilman valuId:tä: sama päivä, m²-rivi ja kuvauksessa rakennetyypin tunnus (kuten Projektipankissa)
+    function paattele(v) {
+      var fi = vrFi(v.pvm), tunnus = v.rakennetyyppi && v.rakennetyyppi.tunnus, loyto = null;
+      r[1].forEach(function(mk) { (mk.rivit || []).forEach(function(x) {
+        if (loyto || x.valuId || !/m²|m2/.test(x.yksikko || '')) return;
+        var m = String(x.pvm || '').match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+        if (!m || ('0' + m[1]).slice(-2) + '.' + ('0' + m[2]).slice(-2) + '.' + m[3] !== fi) return;
+        if (tunnus && !vrSisaltaa(x.kuvaus, tunnus)) return;
+        loyto = mk;
+      }); });
+      return loyto;
+    }
+    vrTila.rivit = valut.slice(0, 40).map(function(v) { var mk = laskutettu[v._id] || paattele(v); return { v: v, mk: mk, mukana: !mk, hinta: vrHinta(v.rakennetyyppi && v.rakennetyyppi.tunnus) }; });
+    vrPiirra();
+  }).catch(function(e) { document.getElementById('vrLista').innerHTML = ''; document.getElementById('vrVirhe').textContent = 'Haku epäonnistui: ' + e.message; });
+}
+function avaaLisarivit() {
+  var pid = vrProjekti();
+  if (!pid) { naytaIlmoitus('Valitse ensin projekti', 'err'); return; }
+  vrTila = { tyyppi: 'lisa', rivit: [] };
+  vrAvaa('Edellisen mittakirjan lisärivit', 'Rivit kopioidaan ilman määriä tämän mittakirjan päivämäärällä. Täytä määrät lisäyksen jälkeen; tyhjät rivit eivät tulostu eivätkä tallennu.');
+  vrHaeMittakirjat(pid).then(function(l) {
+    var mk = l[0];
+    if (!mk) { document.getElementById('vrLista').innerHTML = '<div class="sanelu-tila">Projektilla ei ole aiempia mittakirjoja.</div>'; return; }
+    // Lisärivit = rivit, jotka eivät ole valun m²-rivejä
+    var nahty = {};
+    vrTila.rivit = (mk.rivit || []).filter(function(x) {
+      if (x.valuId || !x.kuvaus) return false;
+      var avain = x.kuvaus.toLowerCase();
+      if (nahty[avain]) return false; nahty[avain] = true;
+      return true;
+    }).map(function(x) { return { r: x, mukana: !/m²|m2/.test(x.yksikko || ''), mk: mk }; });
+    document.getElementById('vrOhje').textContent = 'Mittakirja ' + (mk.pvm || '') + '. Rivit kopioidaan ilman määriä tämän mittakirjan päivämäärällä. m²-rivit (valut) eivät ole oletuksena mukana.';
+    vrPiirra();
+  }).catch(function(e) { document.getElementById('vrLista').innerHTML = ''; document.getElementById('vrVirhe').textContent = 'Haku epäonnistui: ' + e.message; });
+}
+function vrPiirra() {
+  var h = '';
+  if (!vrTila.rivit.length) h = '<div class="sanelu-tila">' + (vrTila.tyyppi === 'valut' ? 'Projektilla ei ole valuja, joita ei olisi jo tässä mittakirjassa.' : 'Edellisessä mittakirjassa ei ollut lisärivejä.') + '</div>';
+  vrTila.rivit.forEach(function(x, i) {
+    if (vrTila.tyyppi === 'valut') {
+      var v = x.v, rt = v.rakennetyyppi || {};
+      h += '<label class="vr-rivi' + (x.mk ? ' laskutettu' : '') + '"><input type="checkbox" data-vr="' + i + '"' + (x.mukana ? ' checked' : '') + '><div>' +
+        '<b>' + vrFi(v.pvm) + '</b> · ' + saneluEsc(v.valualue || 'valu') + (v.m2 != null ? ' · ' + saneluEsc(String(v.m2).replace('.', ',')) + ' m²' : ' · <span class="vr-varoitus">m² puuttuu</span>') +
+        '<div class="vr-meta">' + (x.hinta ? saneluEsc(saneluHintaTeksti(x.hinta)) : '<span class="vr-varoitus">' + (rt.tunnus ? 'Rakennetyypille ' + saneluEsc(rt.tunnus) + ' ei löytynyt tarjoushintaa – valitse hinta rivillä' : 'Rakennetyyppi puuttuu – valitse hinta rivillä') + '</span>') + '</div>' +
+        (x.mk ? '<div class="vr-meta">Jo mittakirjassa ' + saneluEsc(x.mk.pvm || '') + ' (' + saneluEsc(x.mk.tila || '') + ')</div>' : '') +
+        '</div></label>';
+    } else {
+      var r = x.r;
+      h += '<label class="vr-rivi"><input type="checkbox" data-vr="' + i + '"' + (x.mukana ? ' checked' : '') + '><div>' + saneluEsc(r.kuvaus) +
+        '<div class="vr-meta">' + saneluEsc(r.yksikko || '') + (r.hinta ? ' · ' + saneluEsc(String(r.hinta).replace('.', ',')) + ' €' : '') + ' · edellisellä kerralla ' + saneluEsc(String(r.maara || '–').replace('.', ',')) + '</div></div></label>';
+    }
+  });
+  document.getElementById('vrLista').innerHTML = h;
+  vrPaivitaNappi();
+}
+document.addEventListener('change', function(e) {
+  var el = e.target; if (!el.dataset || el.dataset.vr == null) return;
+  var x = vrTila.rivit[+el.dataset.vr]; if (x) x.mukana = el.checked; vrPaivitaNappi();
+});
+function vrPaivitaNappi() {
+  var n = vrTila.rivit.filter(function(x) { return x.mukana; }).length, b = document.getElementById('vrLisaaBtn');
+  b.textContent = n === 1 ? 'Lisää 1 rivi' : 'Lisää ' + n + ' riviä'; b.disabled = !n;
+}
+function vrAsetaPvm(id, fi) {
+  var el = document.getElementById('date_' + id), m = String(fi || '').match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  if (!el || !m) return;
+  el.value = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  el.setAttribute('data-fi', ('0' + m[1]).slice(-2) + '.' + ('0' + m[2]).slice(-2) + '.' + m[3]);
+}
+function vrLisaa() {
+  var valitut = vrTila.rivit.filter(function(x) { return x.mukana; });
+  valitut.forEach(function(x) {
+    var id = saneluVapaaRivi(), tr = document.getElementById('row_' + id);
+    if (vrTila.tyyppi === 'valut') {
+      var v = x.v;
+      vrAsetaPvm(id, vrFi(v.pvm));
+      if (x.hinta) {
+        asetaKuvaus(id, saneluHintaTeksti(x.hinta));
+        var desc = document.getElementById('desc_' + id);
+        if (desc && desc.tagName === 'SELECT' && desc.value && desc.value !== '__muu__') valitseHinta(id, desc);
+        else { saneluTulostusTeksti(id); var pr = document.getElementById('price_' + id); if (pr) pr.value = Number(x.hinta.hinta).toFixed(2); asetaYksikko(document.getElementById('unit_' + id), normalisoiYksikko(x.hinta.yksikko) || 'm²'); }
+      } else {
+        asetaYksikko(document.getElementById('unit_' + id), 'm²');
+      }
+      var q = document.getElementById('qty_' + id); if (q && v.m2 != null) q.value = String(v.m2);
+      if (v.valualue) asetaSelite(id, v.valualue);
+      if (tr) tr.dataset.valu = v._id;
+    } else {
+      var r = x.r;
+      var pvmEl = document.getElementById('pvm');
+      vrAsetaPvm(id, pvmEl ? (pvmEl.getAttribute('data-fi') || vrFi(pvmEl.value)) : '');
+      asetaKuvaus(id, r.kuvaus);
+      var desc2 = document.getElementById('desc_' + id);
+      if (desc2 && desc2.tagName === 'SELECT' && desc2.value && desc2.value !== '__muu__') valitseHinta(id, desc2);
+      else { var pr2 = document.getElementById('price_' + id); if (pr2 && r.hinta) pr2.value = r.hinta; asetaYksikko(document.getElementById('unit_' + id), r.yksikko); }
+      saneluTulostusTeksti(id);
+      if (tr) tr.dataset.lisa = '1'; // ilman määrää ei tulostu eikä tallennu
+    }
+    calcRow(id);
+  });
+  markEmptyRows(); updateTotal();
+  if (typeof autotallennaLuonnos === 'function') autotallennaLuonnos();
+  suljeVr();
+  naytaIlmoitus((valitut.length === 1 ? '1 rivi lisätty' : valitut.length + ' riviä lisätty') + (vrTila.tyyppi === 'lisa' ? ' – täytä määrät' : ''), 'ok');
+}
+</script>
 
 </body>
 </html>
+<!-- VALUISTA / LISÄRIVIT -MODAL -->
+<div id="vrModal" class="sanelu-tausta">
+  <div class="sanelu-ikkuna">
+    <h3 id="vrOtsikko"></h3>
+    <p class="sanelu-ohje" id="vrOhje"></p>
+    <div id="vrLista"></div>
+    <div id="vrVirhe" class="sanelu-virhe"></div>
+    <div class="sanelu-napit">
+      <button type="button" class="sanelu-toissijainen" onclick="suljeVr()">Peruuta</button>
+      <button type="button" id="vrLisaaBtn" class="sanelu-ensisijainen" onclick="vrLisaa()">Lisää rivit</button>
+    </div>
+  </div>
+</div>
 <!-- SANELU-MODAL -->
 <div id="saneluModal" class="sanelu-tausta">
   <div class="sanelu-ikkuna">
