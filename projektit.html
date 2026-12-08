@@ -1846,7 +1846,7 @@ function paivitaKortti(id) {
     var tulevat = valut.filter(valuTuleva).sort(function(a, b) { return (a.pvm || '').localeCompare(b.pvm || ''); });
     var lask = tehdyt.filter(function(v) { return laskuttamatta(id, v); });
     var laskM2 = lask.reduce(function(s, v) { return s + (Number(v.m2) || 0); }, 0);
-    if (vEl) vEl.innerHTML = (lask.length ? '<div class="pk-alaotsikko" style="color:#b45309" title="Tee mittakirja ja valitse + Valuista">💶 Laskuttamatta ' + lask.length + (lask.length === 1 ? ' valu' : ' valua') + (laskM2 ? ' · n. ' + laskM2.toLocaleString('fi-FI') + ' m²' : '') + '</div>' : '') +
+    if (vEl) vEl.innerHTML = (lask.length ? '<div class="pk-alaotsikko" style="color:#b45309" title="Tee mittakirja ja valitse + Valuista">📏 Ei mittakirjassa ' + lask.length + (lask.length === 1 ? ' valu' : ' valua') + (laskM2 ? ' · n. ' + laskM2.toLocaleString('fi-FI') + ' m²' : '') + '</div>' : '') +
       (tehdyt.length || !tulevat.length ? pkLyhyt(id, 'valut', tehdyt.map(function(v) { return valuRiviHtml(id, v); }), 'Ei valuja vielä. Luo valu ja jaa kuittauslinkki alihankkijalle.') : '') +
       (tulevat.length ? '<div class="pk-alaotsikko">Tulevat varaukset (' + tulevat.length + ')</div>' + pkLyhyt(id, 'tulevat', tulevat.map(function(v) { return valuRiviHtml(id, v); }), '') : '');
   } else if (valut && valut.virhe) {
@@ -3565,10 +3565,10 @@ function laskuttamatta(projektinId, v) {
 function laskutusTeksti(projektinId, v) {
   var l = valunLaskutus(projektinId, v);
   if (l) {
-    var tila = l.mk.tila === 'allekirjoitettu' ? 'Laskutettu' : l.mk.tila === 'lahetetty' ? 'Mittakirjassa (odottaa allekirjoitusta)' : 'Mittakirjaluonnoksessa';
-    return '<span style="color:#14602d" title="' + (l.paatelty ? 'Päätelty mittakirjan päivämäärästä ja kuvauksesta' : 'Mittakirjan rivi on tehty tästä valusta') + '">💶 ' + tila + ' ' + esc(l.mk.pvm || '') + (l.rivi && l.rivi.maara ? ' · ' + esc(String(l.rivi.maara).replace('.', ',')) + ' ' + esc(l.rivi.yksikko || '') : '') + '</span>';
+    var tila = l.mk.tila === 'allekirjoitettu' ? 'Hyväksytty mittakirjassa' : l.mk.tila === 'lahetetty' ? 'Mittakirja lähetetty, odottaa allekirjoitusta' : 'Mittakirjaluonnoksessa';
+    return '<span style="color:' + (l.mk.tila === 'allekirjoitettu' ? '#14602d' : '#475569') + '" title="' + (l.paatelty ? 'Päätelty mittakirjan päivämäärästä ja kuvauksesta' : 'Mittakirjan rivi on tehty tästä valusta') + '">📏 ' + tila + ' ' + esc(l.mk.pvm || '') + (l.rivi && l.rivi.maara ? ' · ' + esc(String(l.rivi.maara).replace('.', ',')) + ' ' + esc(l.rivi.yksikko || '') : '') + '</span>';
   }
-  return laskuttamatta(projektinId, v) ? '<span style="color:#b45309;font-weight:600">💶 Laskuttamatta</span>' : '';
+  return laskuttamatta(projektinId, v) ? '<span style="color:#b45309;font-weight:600">📏 Ei mittakirjassa</span>' : '';
 }
 function valuTuleva(v) { return !!(v && v.pvm && v.pvm > valuTanaan()); }
 
