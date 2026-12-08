@@ -3828,6 +3828,15 @@ function valunTarkastus(projektinId, valuId) {
   var lista = tarkCache[projektinId];
   if (!Array.isArray(lista)) return null;
   for (var i = 0; i < lista.length; i++) { if (lista[i].data().valuId === valuId) return lista[i]; }
+  return valunPaateltyTarkastus(projektinId, valuId);
+}
+// Tarkastus tehty suoraan valunaloituspöytäkirjasta (ei valun Tarkastus-napista, valuId puuttuu):
+// kytketään saman projektin saman päivän valuun, jos sinä päivänä on tasan yksi valu.
+function valunPaateltyTarkastus(projektinId, valuId) {
+  var lista = tarkCache[projektinId], valut = valuCache[projektinId], v = valutById[valuId];
+  if (!Array.isArray(lista) || !Array.isArray(valut) || !v || !v.pvm) return null;
+  if (valut.filter(function(x) { return x.pvm === v.pvm; }).length !== 1) return null;
+  for (var i = 0; i < lista.length; i++) { var t = lista[i].data(); if (!t.valuId && t.paivamaara === v.pvm) return lista[i]; }
   return null;
 }
 
@@ -3841,17 +3850,20 @@ function lataaValunTarkastus(v) {
   if (!el) return;
   el.innerHTML = '<div class="detalji-row"><span style="color:#94a3b8;font-size:13px">Ladataan…</span></div>';
   db.collection('raudoitustarkastukset').where('valuId', '==', v._id).get().then(function(snap) {
-    var h = '';
-    snap.forEach(function(d) {
+    var h = '', docs = [];
+    snap.forEach(function(d) { docs.push(d); });
+    var paatelty = !docs.length && valunPaateltyTarkastus(v.projektiId, v._id);
+    if (paatelty) docs.push(paatelty);
+    docs.forEach(function(d) {
       var t = d.data();
       var pvm = t.paivamaara ? t.paivamaara.split('-').reverse().join('.') : '';
       var tulos = t.tulos === 'ok' ? '<span class="tark-tulos-ok">✅ Hyväksytty</span>' : t.tulos === 'warn' ? '<span class="tark-tulos-warn">⚠️ Huomautuksella</span>' : '<span class="tark-tulos-error">❌ Hylätty</span>';
       h += '<div class="pk-rivi"><span class="pk-pvm">' + esc(pvm) + '</span>' + tulos +
-        '<span class="pk-lisa">' + esc(t.tarkastaja || '') + (t.kuvat && t.kuvat.length ? ' · ' + t.kuvat.length + ' kuvaa' : '') + '</span>' +
+        '<span class="pk-lisa">' + esc(t.tarkastaja || '') + (t.valualue ? ' · ' + esc(t.valualue) : '') + (t.kuvat && t.kuvat.length ? ' · ' + t.kuvat.length + ' kuvaa' : '') + (paatelty ? ' · <span title="Tarkastus tehty suoraan valunaloituspöytäkirjasta – kytketty valuun päivämäärän perusteella">kytketty päivämäärästä</span>' : '') + '</span>' +
         '<span class="pk-grow"></span><div class="pk-rivi-napit"><button type="button" class="mk-btn mk-btn-primary" onclick="lataaVanhaPDF(&quot;' + esc(d.id) + '&quot;)">PDF</button></div></div>';
     });
     if (!h) h = '<div class="detalji-row"><span style="color:#94a3b8;font-size:13px">Tarkastusta ei ole tehty.</span></div>';
-    h += '<div style="padding:10px 14px"><button type="button" class="pk-mini" data-act="raudoitus" data-id="' + esc(v.projektiId || '') + '" data-valu="' + esc(v._id) + '">' + ICON_PLUS + (snap.empty ? ' Tee raudoitustarkastus' : ' Uusi tarkastus') + '</button></div>';
+    h += '<div style="padding:10px 14px"><button type="button" class="pk-mini" data-act="raudoitus" data-id="' + esc(v.projektiId || '') + '" data-valu="' + esc(v._id) + '">' + ICON_PLUS + (!docs.length ? ' Tee raudoitustarkastus' : ' Uusi tarkastus') + '</button></div>';
     el.innerHTML = h;
   }).catch(function(e) {
     el.innerHTML = '<div class="detalji-row"><span style="color:#dc2626;font-size:13px">Virhe: ' + esc(e.message) + '</span></div>';
