@@ -226,7 +226,7 @@ bcKirjaudu(function() {
   }, function(e) { console.error('Valut:', e); });
   db.collection('projects').get().then(function(snap) {
     projektit = [];
-    snap.forEach(function(d) { var x = d.data(); x._id = d.id; projektit.push({ _id: d.id, tyomaa: x.tyomaa || '', tilaaja: x.tilaaja || '', tyonro: x.tyonro || '', osoite: x.osoite || '', arkistoitu: !!x.arkistoitu }); });
+    snap.forEach(function(d) { var x = d.data(); x._id = d.id; projektit.push({ _id: d.id, tyomaa: x.tyomaa || '', tilaaja: x.tilaaja || '', tyonro: x.tyonro || '', osoite: x.osoite || '', arkistoitu: !!x.arkistoitu, rakennetyypit: Array.isArray(x.rakennetyypit) ? x.rakennetyypit : [] }); });
     projektit.sort(function(a, b) { return a.tyomaa.localeCompare(b.tyomaa, 'fi'); });
   }).catch(function(e) { console.error('Projektit:', e); });
   db.collection('alihankkijat').get().then(function(snap) {
@@ -350,6 +350,7 @@ bcKirjaudu(function() {
       <div class="ff"><label>Alihankkija</label><select id="vl-ah"></select></div>
       <div class="ff"><label>Valualue</label><input type="text" id="vl-alue" placeholder="esim. Lohko A"></div>
     </div>
+    <div class="ff" id="vl-rt-rivi" style="display:none"><label>Rakennetyyppi</label><select id="vl-rt"></select></div>
     <div class="fr">
       <div class="ff"><label>Valumenetelmä</label><select id="vl-menetelma"><option value="">— Valitse —</option><option>Käsinvalu</option><option>Konevalu</option></select></div>
       <div class="ff"><label>Sirote</label><select id="vl-sirote"><option value="">— Valitse —</option><option value="1">Kyllä</option><option value="0">Ei</option></select></div>
@@ -811,8 +812,33 @@ function jobAlihankkija(j) {
   var a = osa ? alihankkijat.filter(function(x) { return String(x.nimi || '').toLowerCase().indexOf(osa) >= 0; })[0] : null;
   return a ? a._id : '';
 }
+// Rakennetyyppi valitaan projektin rakennetyypeistä (sama kopio {tunnus, rakenne, paksuus} kuin Projektipankissa)
+var vlRtLista = [];
+function rtNimi(rt) {
+  var r = String(rt.rakenne || '').split(/[,;(]/)[0].replace(/\s+C\d{2}\/\d{2}.*$/, '').trim();
+  return (rt.tunnus || '') + (r ? ' – ' + r : '') + (rt.paksuus ? ' (' + rt.paksuus + ' mm)' : '');
+}
+function paivitaRakennetyypit(valittu) {
+  var pid = document.getElementById('vl-projekti').value;
+  var p = projektit.filter(function(x) { return x._id === pid; })[0];
+  vlRtLista = (p && p.rakennetyypit ? p.rakennetyypit : []).filter(function(rt) { return rt && rt.tunnus; }).slice();
+  // Valulla oleva rakennetyyppi säilyy valittavana, vaikka se puuttuisi projektilta
+  if (valittu && valittu.tunnus && !vlRtLista.some(function(rt) { return rt.tunnus === valittu.tunnus; })) vlRtLista.push(valittu);
+  var sel = document.getElementById('vl-rt');
+  sel.innerHTML = '<option value="">— Ei vielä —</option>' + vlRtLista.map(function(rt, i) {
+    return '<option value="' + i + '"' + (valittu && valittu.tunnus === rt.tunnus ? ' selected' : '') + '>' + esc(rtNimi(rt)) + '</option>';
+  }).join('');
+  document.getElementById('vl-rt-rivi').style.display = vlRtLista.length ? 'block' : 'none';
+}
+function valittuRakennetyyppi() {
+  var i = document.getElementById('vl-rt').value;
+  var rt = i === '' ? null : vlRtLista[+i];
+  return rt ? { tunnus: rt.tunnus || '', rakenne: rt.rakenne || '', paksuus: rt.paksuus != null ? rt.paksuus : null } : null;
+}
 function paivitaKohdeKentta() {
   var ilman = !document.getElementById('vl-projekti').value;
+  var nyk = valittuRakennetyyppi();
+  paivitaRakennetyypit(nyk && vlRtLista.some(function(rt) { return rt.tunnus === nyk.tunnus; }) ? nyk : null);
   document.getElementById('vl-kohde-rivi').style.display = ilman ? 'block' : 'none';
   var info = document.getElementById('vl-info');
   if (info.dataset.kiintea) return;
@@ -843,7 +869,9 @@ function avaaValuLomake(valuId, pvm, jobId) {
   info.innerHTML = tehty ? 'Valu on tehty tai kuitattu. Kuittausta ja pöytäkirjaa muokataan Projektipankissa.' : '';
   if (tehty) info.dataset.kiintea = '1'; else delete info.dataset.kiintea;
   if (v && !tehty) { info.dataset.kiintea = '1'; info.innerHTML = ''; }
+  vlRtLista = []; document.getElementById('vl-rt').innerHTML = '';
   paivitaKohdeKentta();
+  paivitaRakennetyypit(v && v.rakennetyyppi ? v.rakennetyyppi : null);
   if (v) document.getElementById('vl-kohde-rivi').style.display = 'none';
   document.getElementById('vl-avaa').style.display = v ? 'block' : 'none';
   document.getElementById('vl-poista').style.display = j || (v && !v.lukittu && !(v.kuittaus && v.kuittaus.tallennettu)) ? 'block' : 'none';
@@ -906,7 +934,8 @@ function tallennaValu() {
     valumenetelma: document.getElementById('vl-menetelma').value,
     sirote: siroteArvo === '' ? null : siroteArvo === '1',
     betoniTilattu: document.getElementById('vl-betoni').value === '1',
-    kalenteriHuom: document.getElementById('vl-huom').value.trim()
+    kalenteriHuom: document.getElementById('vl-huom').value.trim(),
+    rakennetyyppi: valittuRakennetyyppi()
   };
   var alustava = document.getElementById('vl-alustava').checked;
   var tyo;
@@ -918,7 +947,7 @@ function tallennaValu() {
     tyo = db.collection('valut').doc(valuEditId).update(data);
   } else {
     data.varaus = { alustava: alustava, lahde: 'kalenteri', luotu: new Date().toISOString() };
-    data.rakennetyyppi = null; data.kerros = '';
+    data.kerros = '';
     data.luotu = new Date().toISOString(); data.luoja = (window.bcKayttaja && window.bcKayttaja.email) || '';
     data.lukittu = false; data.kuittaus = {};
     tyo = db.collection('valut').doc().set(data);
