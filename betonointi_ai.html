@@ -531,6 +531,7 @@ body {
           <option>MasterGlenium Sky 600</option>
           <option>SIKA VISCO FLOW</option>
           <option>NOTKISTIN</option>
+          <option>3020WF</option>
         </select>
       </div>
       <div class="f"><label>Muuta</label><input type="text"></div>
@@ -687,6 +688,7 @@ body {
       </div>
       <select class="sirote-select">
         <option value="">— Valitse tuote —</option>
+        <option>Lindolit</option>
         <option>Lindolit W</option>
         <option>MasterKure 216WB</option>
       </select>
@@ -1038,6 +1040,19 @@ function taytaProjektista(p) {
   if (asetaTuote('sirote', p.sirote)) taytetyt.push('Sirote');
   if (asetaTuote('valihoito', p.valihoitoaine)) taytetyt.push('Välihoitoaine');
   if (asetaTuote('jalkihoito', p.jalkihoitoaine)) taytetyt.push('Jälkihoitoaine');
+  // Kuitu projektin lisätiedoista (esim. Kuitu = "HE 90/60, 30 kg/m³"); kuormakirjan tieto korvaa myöhemmin
+  var kuituTieto = (p.lisatiedot || []).filter(function(x) { return x && /kuitu/i.test(x.nimi || ''); })[0];
+  if (kuituTieto) {
+    var ktSel = document.getElementById('kuitutyyppi'), kmSel = document.getElementById('kuitumaara');
+    var ktArvo = kuituTyyppiArvo(kuituTieto.arvo);
+    if (ktSel && !ktSel.value && ktArvo && asetaDropdown('kuitutyyppi', ktArvo)) taytetyt.push('Kuitutyyppi');
+    var maarat = String(kuituTieto.arvo || '').match(/(\d+(?:[.,]\d+)?)\s*(?:[–-]\s*\d+(?:[.,]\d+)?\s*)?kg/i);
+    // Vain yksiselitteinen määrä (ei väliä 25–30)
+    if (kmSel && !kmSel.value && maarat && !/\d\s*[–-]\s*\d/.test(maarat[0])) {
+      var kmT = maarat[1].replace('.', ',') + ' kg/m³';
+      if (asetaDropdown('kuitumaara', kmT) || lisaaValikkoon('kuitumaara', kmT)) taytetyt.push('Kuitumäärä');
+    }
+  }
   if (p.polynsidonta) {
     var poly = document.querySelectorAll('input[name="poly"]');
     if (poly.length === 2 && !poly[0].checked && !poly[1].checked) { poly[0].checked = true; taytetyt.push('Pölynsidonta'); }
@@ -1523,6 +1538,35 @@ function asetaDropdown(id, arvo) {
   // Ei löydy listalta — ei tehdä mitään, jätetään tyhjäksi
   return false;
 }
+// Lisää arvon valikkoon ja valitsee sen (vain tyhjään kenttään)
+// Kuormakirjan tai projektin kuituteksti → kuitutyyppivalikon arvo
+function kuituTyyppiArvo(teksti) {
+  var kt = String(teksti || '').toUpperCase();
+  if (!kt) return '';
+  var kuituMap = [
+      { avain: ['KORKEALUJUUKSINEN','90/60+','HE 90/60+'], arvo: 'Arcelor HE 90/60+' },
+      { avain: ['90/60'], arvo: 'Arcelor HE 90/60' },
+      { avain: ['1/50'], arvo: 'Arcelor HE 1/50' },
+      { avain: ['TABIX','90/35'], arvo: 'Arcelor Tabix 90/35' },
+      { avain: ['+90/60'], arvo: 'Arcelor HE +90/60' },
+      { avain: ['++90/60'], arvo: 'Arcelor HE ++90/60' },
+      { avain: ['FORTA','FERRO'], arvo: 'Forta-Ferro' },
+      { avain: ['LHT'], arvo: 'LHT 50/50' },
+      { avain: ['LHO'], arvo: 'LHO 50/50' },
+      { avain: ['CHT'], arvo: 'CHT 65/60' },
+      { avain: ['CHO'], arvo: 'CHO 80/60' }
+  ];
+  for (var i = 0; i < kuituMap.length; i++) {
+    if (kuituMap[i].avain.some(function(a) { return kt.indexOf(a) >= 0; })) return kuituMap[i].arvo;
+  }
+  return '';
+}
+function lisaaValikkoon(id, arvo) {
+  var sel = document.getElementById(id);
+  if (!sel || !arvo || sel.value) return false;
+  var o = document.createElement('option'); o.textContent = arvo; sel.appendChild(o); sel.value = arvo;
+  return true;
+}
 
 // ── Aseta checkbox ──
 function asetaCheckbox(nimi, arvo) {
@@ -1598,38 +1642,24 @@ function taytaKentat(tiedot) {
   // Kuitumäärä
   if (tiedot.kuitumaara) {
     var kuituArvo = String(tiedot.kuitumaara).trim();
-    if (!asetaDropdown('kuitumaara', kuituArvo + ' kg/m³')) {
-      asetaDropdown('kuitumaara', kuituArvo);
-    }
+    var kn = parseFloat(kuituArvo.replace(',', '.'));
+    var kuituTeksti = isFinite(kn) ? String(kn).replace('.', ',') + ' kg/m³' : kuituArvo;
+    // Listalta puuttuva määrä lisätään valikkoon (esim. 28 kg/m³)
+    if (!asetaDropdown('kuitumaara', kuituTeksti) && !asetaDropdown('kuitumaara', kuituArvo)) lisaaValikkoon('kuitumaara', kuituTeksti);
   }
 
   // Kuitutyyppi — mäppää kuormakirjan teksti dropdown-arvoon
-  if (tiedot.kuitutyyppi) {
-    var kt = tiedot.kuitutyyppi.toUpperCase();
-    var kuituMap = [
-      { avain: ['KORKEALUJUUKSINEN','90/60+','HE 90/60+'], arvo: 'Arcelor HE 90/60+' },
-      { avain: ['90/60'], arvo: 'Arcelor HE 90/60' },
-      { avain: ['1/50'], arvo: 'Arcelor HE 1/50' },
-      { avain: ['TABIX','90/35'], arvo: 'Arcelor Tabix 90/35' },
-      { avain: ['+90/60'], arvo: 'Arcelor HE +90/60' },
-      { avain: ['++90/60'], arvo: 'Arcelor HE ++90/60' },
-      { avain: ['FORTA','FERRO'], arvo: 'Forta-Ferro' },
-      { avain: ['LHT'], arvo: 'LHT 50/50' },
-      { avain: ['LHO'], arvo: 'LHO 50/50' },
-      { avain: ['CHT'], arvo: 'CHT 65/60' },
-      { avain: ['CHO'], arvo: 'CHO 80/60' }
-    ];
-    var loydetty = null;
-    for (var i = 0; i < kuituMap.length; i++) {
-      if (kuituMap[i].avain.some(function(a){ return kt.indexOf(a) >= 0; })) {
-        loydetty = kuituMap[i].arvo; break;
-      }
-    }
-    asetaDropdown('kuitutyyppi', loydetty || tiedot.kuitutyyppi);
-  }
+  if (tiedot.kuitutyyppi) asetaDropdown('kuitutyyppi', kuituTyyppiArvo(tiedot.kuitutyyppi) || tiedot.kuitutyyppi);
+
+
 
   // Lisäaineet
-  if (tiedot.lisaaineet) asetaDropdown('lisaaineet', tiedot.lisaaineet);
+  if (tiedot.lisaaineet) {
+    // "3020WF 1,30%; Teräskuitu 30" → "3020WF" (annostus ja kuidut pois); listalta puuttuva lisätään valikkoon
+    var la = String(tiedot.lisaaineet).split(/[;\n]/).map(function(x) { return x.replace(/\s*\d+([.,]\d+)?\s*%.*$/, '').trim(); })
+      .filter(function(x) { return x && !/kuitu|lämmitys/i.test(x); })[0] || '';
+    if (la && !asetaDropdown('lisaaineet', la)) lisaaValikkoon('lisaaineet', la);
+  }
 
   // Muuta (sementtityyppi)
   if (tiedot.sementtityyppi) {
@@ -1898,7 +1928,7 @@ Aseta totBetoni = toimitettujen kuormien m³-summa. valuAlkoi = aikaisin purun a
 
 Huom: mukana voi olla myös erillinen pumppauksen kuormakirja/lasku (pumppausurakoitsijalta). Älä käytä pumppauslapun tietoja betonin toimittajana, lujuusluokkana tms. — poimi betonin ominaisuudet vain varsinaisilta betonintoimittajan (esim. Rudus, Lujabetoni, Schwenk) kuormakirjoilta.
 
-Kuitumäärä (kuitumaara) on kg/m³: jos kuormakirjassa on "Teräskuidut 200,00 kg" ja kuorman määrä on 8,00 m³, kuitumäärä on 25. Älä käytä kilomäärää sellaisenaan. Toimitetun betonin kokonaismäärää (totBetoni) ei tarvitse laskea — se lasketaan erikseen, palauta null.
+Kuitumäärä (kuitumaara) on kg/m³: jos kuormakirjassa on "Teräskuidut 200,00 kg" ja kuorman määrä on 8,00 m³, kuitumäärä on 25. Älä käytä kilomäärää sellaisenaan. Jos kuormakirjassa lukee vain annostus, esim. "Teräskuitu 30" tai "Teräskuitu 30 kg/m3" (ei kuorman kokonaiskiloja), kuitumäärä on 30. Toimitetun betonin kokonaismäärää (totBetoni) ei tarvitse laskea — se lasketaan erikseen, palauta null.
 
 KUORMAKIRJAT:
 ${yhdistetty}${skannausOhje}
@@ -1914,7 +1944,7 @@ Palauta VAIN JSON ilman muuta tekstiä:
   "raekoko": "esim 16",
   "kuitumaara": "kg/m³ numero esim 40",
   "kuitutyyppi": "vain jos kuormakirjassa lukee kuidun tyyppi/malli (esim Arcelor HE 90/60); jos lukee vain 'Teräskuidut', palauta null — älä arvaa",
-  "lisaaineet": "pääasiallinen lisäaine",
+  "lisaaineet": "pääasiallinen lisäaine ilman annostusta, esim 3020WF tai SemFlow KP (ei kuituja, ei lämmityslisää)",
   "sementtityyppi": "esim CEM II/B-M 52.5N",
   "valuAlkoi": "ensimmäisen kuorman purku alkoi aika HH:MM",
   "valuPaattyi": "viimeisen kuorman purku päättyi aika HH:MM",
