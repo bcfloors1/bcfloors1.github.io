@@ -1846,7 +1846,7 @@ function paivitaKortti(id) {
     var tulevat = valut.filter(valuTuleva).sort(function(a, b) { return (a.pvm || '').localeCompare(b.pvm || ''); });
     var lask = tehdyt.filter(function(v) { return laskuttamatta(id, v); });
     var laskM2 = lask.reduce(function(s, v) { return s + (Number(v.m2) || 0); }, 0);
-    if (vEl) vEl.innerHTML = (lask.length ? '<div class="pk-alaotsikko" style="color:#b45309" title="Tee mittakirja ja valitse + Valuista">📏 Ei mittakirjassa ' + lask.length + (lask.length === 1 ? ' valu' : ' valua') + (laskM2 ? ' · n. ' + laskM2.toLocaleString('fi-FI') + ' m²' : '') + '</div>' : '') +
+    if (vEl) vEl.innerHTML = (lask.length ? '<div class="pk-alaotsikko" style="color:#b45309" title="Tee mittakirja ja valitse + Valuista">Mittakirja tekemättä: ' + lask.length + (lask.length === 1 ? ' valu' : ' valua') + (laskM2 ? ' · n. ' + laskM2.toLocaleString('fi-FI') + ' m²' : '') + '</div>' : '') +
       (tehdyt.length || !tulevat.length ? pkLyhyt(id, 'valut', tehdyt.map(function(v) { return valuRiviHtml(id, v); }), 'Ei valuja vielä. Luo valu ja jaa kuittauslinkki alihankkijalle.') : '') +
       (tulevat.length ? '<div class="pk-alaotsikko">Tulevat varaukset (' + tulevat.length + ')</div>' + pkLyhyt(id, 'tulevat', tulevat.map(function(v) { return valuRiviHtml(id, v); }), '') : '');
   } else if (valut && valut.virhe) {
@@ -3511,18 +3511,18 @@ function valuKestoTeksti(min) { return min == null ? '' : Math.floor(min / 60) +
 
 function valuTila(v) {
   var k = v.kuittaus || {};
-  if (v.lukittu) return { luokka: 'valu-lukittu', teksti: 'Lukittu' };
+  if (v.lukittu) return { luokka: 'valu-lukittu', teksti: 'Betonointi ✓' };
   // Tämän päivän valu: ei "kesken"-tilaa ennen kuin pintatyö on päättynyt
   if (v.pvm === valuTanaan() && !k.pintaPaattyi) return k.pintaAlkoi ? { luokka: 'valu-kaynnissa', teksti: 'Pintatyö käynnissä' } : { luokka: 'valu-tanaan', teksti: 'Tänään – pintatyö ei alkanut' };
   // Alihankkija leimasi vain ajat/kuvat eikä painanut Tallenna (kirjaaja puuttuu)
-  if (!k.kirjaaja && k.pintaPaattyi && k.valmis !== true) return { luokka: 'valu-kesken', teksti: 'Alihankkija ei täyttänyt lomaketta (vain ajat)' };
-  if (k.tallennettu && k.valmis === false) return { luokka: 'valu-kesken', teksti: 'Kesken – puuttuu ' + ((k.puuttuu || []).length || '?') };
-  if (k.tallennettu && k.valmis === true) return { luokka: 'valu-kuitattu', teksti: 'Kuitattu' };
-  if (k.tallennettu && k.pintaPaattyi) return { luokka: 'valu-kuitattu', teksti: 'Kuitattu' };
+  if (!k.kirjaaja && k.pintaPaattyi && k.valmis !== true) return { luokka: 'valu-kesken', teksti: 'Valukuittaus kesken (vain ajat)' };
+  if (k.tallennettu && k.valmis === false) return { luokka: 'valu-kesken', teksti: 'Valukuittaus kesken – puuttuu ' + ((k.puuttuu || []).length || '?') };
+  if (k.tallennettu && k.valmis === true) return { luokka: 'valu-kuitattu', teksti: 'Valukuittaus ✓' };
+  if (k.tallennettu && k.pintaPaattyi) return { luokka: 'valu-kuitattu', teksti: 'Valukuittaus ✓' };
   if (k.pintaAlkoi && !k.pintaPaattyi) return { luokka: 'valu-kaynnissa', teksti: 'Pintatyö käynnissä' };
-  if (k.tallennettu) return { luokka: 'valu-kaynnissa', teksti: 'Osittain kuitattu' };
+  if (k.tallennettu) return { luokka: 'valu-kaynnissa', teksti: 'Valukuittaus kesken' };
   if (valuTuleva(v)) return v.varaus && v.varaus.alustava ? { luokka: 'valu-alustava', teksti: 'Alustava varaus' } : { luokka: 'valu-varattu', teksti: 'Varattu' };
-  return { luokka: 'valu-odottaa', teksti: 'Odottaa kuittausta' };
+  return { luokka: 'valu-odottaa', teksti: 'Odottaa valukuittausta' };
 }
 // Tuleva valu = valupäivä on tämän päivän jälkeen (varattu kalenterista tai etukäteen)
 function valuTanaan() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
@@ -3565,10 +3565,10 @@ function laskuttamatta(projektinId, v) {
 function laskutusTeksti(projektinId, v) {
   var l = valunLaskutus(projektinId, v);
   if (l) {
-    var tila = l.mk.tila === 'allekirjoitettu' ? 'Hyväksytty mittakirjassa' : l.mk.tila === 'lahetetty' ? 'Mittakirja lähetetty, odottaa allekirjoitusta' : 'Mittakirjaluonnoksessa';
-    return '<span style="color:' + (l.mk.tila === 'allekirjoitettu' ? '#14602d' : '#475569') + '" title="' + (l.paatelty ? 'Päätelty mittakirjan päivämäärästä ja kuvauksesta' : 'Mittakirjan rivi on tehty tästä valusta') + '">📏 ' + tila + ' ' + esc(l.mk.pvm || '') + (l.rivi && l.rivi.maara ? ' · ' + esc(String(l.rivi.maara).replace('.', ',')) + ' ' + esc(l.rivi.yksikko || '') : '') + '</span>';
+    var tila = l.mk.tila === 'allekirjoitettu' ? 'Mittakirja ✓' : l.mk.tila === 'lahetetty' ? 'Mittakirja lähetetty' : 'Mittakirja luonnoksena';
+    return '<span style="color:' + (l.mk.tila === 'allekirjoitettu' ? '#14602d' : '#475569') + '" title="' + (l.paatelty ? 'Päätelty mittakirjan päivämäärästä ja kuvauksesta' : 'Mittakirjan rivi on tehty tästä valusta') + '">' + tila + ' ' + esc(l.mk.pvm || '') + (l.rivi && l.rivi.maara ? ' · ' + esc(String(l.rivi.maara).replace('.', ',')) + ' ' + esc(l.rivi.yksikko || '') : '') + '</span>';
   }
-  return laskuttamatta(projektinId, v) ? '<span style="color:#b45309;font-weight:600">📏 Ei mittakirjassa</span>' : '';
+  return laskuttamatta(projektinId, v) ? '<span style="color:#b45309;font-weight:600">Mittakirja tekemättä</span>' : '';
 }
 function valuTuleva(v) { return !!(v && v.pvm && v.pvm > valuTanaan()); }
 
@@ -3603,7 +3603,7 @@ function valuRiviHtml(projektinId, v) {
   else if (pk && pk.totBetoniM3) lisa.push(String(pk.totBetoniM3).replace('.', ',') + ' m³');
   var tk = valunTarkastus(projektinId, v._id);
   var tuleva = valuTuleva(v);
-  if (tk) lisa.push('<span style="color:#16a34a;font-weight:600">✓ Tarkastettu</span>');
+  if (tk) lisa.push('<span style="color:#16a34a;font-weight:600">Raudoitus ✓</span>');
   var lt = laskutusTeksti(projektinId, v); if (lt) lisa.push(lt);
   var tanaan = v.pvm === valuTanaan();
   // Eilinen (tai aiempi) valu, jonka pöytäkirja on tekemättä
@@ -3613,9 +3613,9 @@ function valuRiviHtml(projektinId, v) {
   var poytakirja = '<button type="button" class="mk-btn ' + (eilen ? 'mk-btn-primary' : 'mk-btn-outline') + '" data-act="betonointi" data-id="' + esc(projektinId) + '" data-valu="' + esc(v._id) + '">Pöytäkirja</button>';
   var whatsapp = v.lukittu ? '' : '<button type="button" class="mk-btn mk-btn-green" data-act="jaaValu" data-valu="' + esc(v._id) + '">WhatsApp</button>';
   // Napit päivän työn järjestyksessä: tänään tarkastus ja kuittauslinkki, eilen pöytäkirja
-  var napit = tuleva ? avaa : tanaan ? tarkastus + whatsapp + avaa : eilen ? poytakirja + avaa + tarkastus + whatsapp : avaa + tarkastus + poytakirja + whatsapp;
+  var napit = tuleva ? avaa : tanaan ? tarkastus + whatsapp + avaa : eilen ? poytakirja + avaa + tarkastus : avaa + tarkastus + poytakirja; // menneellä valulla ei WhatsApp-jakoa (linkki valun tiedoissa)
   return '<div class="pk-rivi' + (tanaan ? ' valu-rivi-tanaan' : eilen ? ' valu-rivi-eilen' : '') + '">' +
-    (tanaan ? '<span class="valu-paiva-merkki" style="flex-basis:100%">TÄNÄÄN</span>' : eilen ? '<span class="valu-paiva-merkki" style="flex-basis:100%">PÖYTÄKIRJA TEKEMÄTTÄ</span>' : '') +
+    (tanaan ? '<span class="valu-paiva-merkki" style="flex-basis:100%">TÄNÄÄN</span>' : eilen ? '<span class="valu-paiva-merkki" style="flex-basis:100%">BETONOINTIPÖYTÄKIRJA TEKEMÄTTÄ</span>' : '') +
     '<span class="pk-pvm">' + valuPvmFi(v.pvm) + '</span>' +
     '<span class="valu-badge ' + tila.luokka + '">' + tila.teksti + '</span>' +
     (lisa.length ? '<span class="pk-lisa">' + lisa.join(' · ') + '</span>' : '') +
@@ -3981,7 +3981,7 @@ function piirraValu(v) {
   h += '</div>';
 
   var kesto = valuKestoMin(k.pintaAlkoi, k.pintaPaattyi);
-  h += '<div class="detalji-section"><div class="detalji-section-title">Alihankkijan kuittaus</div>';
+  h += '<div class="detalji-section"><div class="detalji-section-title">Valukuittaus (alihankkija)</div>';
   h += rivi('Pintatyö', k.pintaAlkoi ? valuAika(k.pintaAlkoi) + '–' + (k.pintaPaattyi ? valuAika(k.pintaPaattyi) : '') + (kesto != null ? ' (' + valuKestoTeksti(kesto) + ')' : '') : '–');
   h += rivi('Välihoitoaine', k.valihoitoaine === true ? 'Levitetty' : (k.valihoitoaine === false ? 'Ei levitetty' : '–'));
   h += rivi('Jälkihoitoaine', k.jalkihoitoaine === true ? 'Levitetty' : (k.jalkihoitoaine === false ? '<b style="color:#b91c1c">Ei levitetty</b>' : '–'));
