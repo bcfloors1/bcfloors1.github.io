@@ -1219,11 +1219,18 @@ async function taytaValusta(v) {
   if (tarkennus) huomioteksti = (huomioteksti ? huomioteksti + ' ' : '') + tarkennus;
 
   // [kenttä-id, nimi, arvo, tyyppi]
+  // Rakennetyyppi lyhyenä: tunnus + rakenteen ensimmäinen osa (tarjouksen pitkä kuvaus ei mahdu kenttään)
+  function lyhytRakenne(rt) {
+    if (!rt) return '';
+    var r = String(rt.rakenne || '').split(/[,;(]/)[0].replace(/\s+C\d{2}\/\d{2}.*$/, '').trim();
+    var t = String(rt.tunnus || '').trim();
+    return t && r ? t + ' – ' + r : (r || t);
+  }
   var kentat = [
     ['valupaivamaara', 'Valupäivä', v.pvm || '', 'arvo'],
     ['valualue', 'Valualue / sijainti', v.valualue || '', 'arvo'],
     ['neliomaara', 'Neliömäärä', (v.m2 != null && v.m2 !== '') ? String(v.m2) : '', 'arvo'],
-    ['rakennetyyppi', 'Rakennetyyppi', (v.rakennetyyppi && v.rakennetyyppi.rakenne) || '', 'arvo'],
+    ['rakennetyyppi', 'Rakennetyyppi', lyhytRakenne(v.rakennetyyppi), 'arvo'],
     ['kerros', 'Kerros', v.kerros || '', 'arvo'],
     ['valumetodi', 'Valumenetelmä', v.valumenetelma || '', 'arvo'],
     ['paksuus', 'Paksuus', (v.rakennetyyppi && v.rakennetyyppi.paksuus != null) ? String(v.rakennetyyppi.paksuus) : '', 'arvo'],
@@ -1970,6 +1977,7 @@ function palvelinTeksti(pt) {
     r.push('Lähete ' + (k.nro || '') + (k.pvm ? ' ' + k.pvm : '') + ': ' + String(k.m3).replace('.', ',') + ' m3; betoni: ' + (k.betoni || '') + (k.lisaaineet ? '; lisäaineet: ' + k.lisaaineet : '') +
       (k.saapui ? '; saapui ' + k.saapui : '') + (k.lahti ? '; lähti ' + k.lahti : ''));
   });
+  if (pt.pumppu) r.push('Pumppulähete (ei betonikuorma): saapui ' + (pt.pumppu.saapui || '?') + ', loppu ' + (pt.pumppu.loppu || '?') + (pt.pumppu.m3 ? ', pumpattu ' + pt.pumppu.m3 + ' m3' : ''));
   return r.join('\n');
 }
 
@@ -2044,7 +2052,8 @@ async function tuoKuormakirjat(input, valmiit) {
       if ((t || '').replace(/\s/g, '').length >= 40 || !kuormakirjaTiedostot[i]) return;
       var pt = kuormakirjaTiedostot[i].tiedot;
       // Palvelin on jo lukenut skannatun kuormakirjan AI:llä: käytetään sitä (ei toista AI-lukua kuvista)
-      if (pt && pt.tyyppi === 'ai' && Array.isArray(pt.kuormat) && pt.kuormat.length) { palvelinLuetut.push(pt); tekstit[i] = palvelinTeksti(pt); return; }
+      // (myös pelkkä pumppulähete, jossa kuormat = [] – muuten se luettaisiin kuvana ja AI toistaisi kuormat tekstistä)
+      if (pt && pt.tyyppi === 'ai' && (Array.isArray(pt.kuormat) && pt.kuormat.length || pt.pumppu)) { palvelinLuetut.push(pt); tekstit[i] = palvelinTeksti(pt); return; }
       skannatut.push({ nimi: kuormakirjaTiedostot[i].nimi, b64: lueBase64(kuormakirjaTiedostot[i].data) });
     });
     naytaStatus(skannatut.length ? '🤖 AI lukee ' + skannatut.length + ' skannattua kuormakirjaa kuvina...' : '🤖 AI analysoi kuormakirjoja...', 'white');
@@ -2130,6 +2139,9 @@ async function tuoKuormakirjat(input, valmiit) {
         (pt.huomiot || []).forEach(function(h) { phuom.push(h); });
         if (pt.pumppu && !tiedot.pumppu) tiedot.pumppu = pt.pumppu;
       });
+      // Sama kuorma vain kerran (kuormakirjanumerolla)
+      var nahdyt = {};
+      tiedot.kuormat = tiedot.kuormat.filter(function(k) { var n = String(k.nro || '').trim(); if (!n) return true; if (nahdyt[n]) return false; nahdyt[n] = true; return true; });
       tiedot.huomiot = phuom; tiedot.totBetoni = null;
       skannatut = skannatut.concat(palvelinLuetut); // haara alla käsittelee kuormat samoin kuin kuvista luetut
     }
