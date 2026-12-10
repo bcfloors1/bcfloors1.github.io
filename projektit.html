@@ -3444,11 +3444,17 @@ function liitaKuormakirjaValuun(kkId) {
 function haeKuormakirjatNyt(nappi) {
   if (!firebase.functions) { alert('Palvelinfunktioiden kirjasto ei latautunut.'); return; }
   nappi.disabled = true; var teksti = nappi.textContent; nappi.textContent = '⏳ Haetaan…';
-  firebase.app().functions('europe-west1').httpsCallable('haeKuormakirjatNyt')().then(function(r) {
+  // Skannattujen AI-luku voi kestää minuutteja: odotetaan pidempään, ja aikakatkaisu ei ole virhe (palvelin jatkaa)
+  firebase.app().functions('europe-west1').httpsCallable('haeKuormakirjatNyt', { timeout: 300000 })().then(function(r) {
     var t = (r && r.data) || {};
     naytaToast('🚚 ' + (t.tallennettu || 0) + ' uutta kuormakirjaa' + (t.kohdistamaton ? ', ' + t.kohdistamaton + ' kohdistamatonta' : ''));
     lataaKuormakirjaTila();
   }).catch(function(e) {
+    if (/deadline|timeout|aika/i.test(String(e.code || '') + ' ' + String(e.message || ''))) {
+      naytaToast('⏳ Käsittely jatkuu taustalla – päivitä sivu hetken päästä');
+      setTimeout(lataaKuormakirjaTila, 60000);
+      return;
+    }
     alert('Kuormakirjojen haku epäonnistui: ' + (e.message || e) + (/not.?found|NOT_FOUND/i.test(String(e.code || e.message)) ? '\n\nPalvelinfunktiota ei ole vielä julkaistu.' : ''));
   }).then(function() { nappi.disabled = false; nappi.textContent = teksti; });
 }
