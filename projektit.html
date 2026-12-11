@@ -275,6 +275,29 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .pk-grow{flex:1 1 0;}
 .pk-rivi-napit{display:flex;flex-wrap:wrap;gap:6px;}
 .pk-hinnat{background:white;border:1px solid #e2e8f0;border-radius:10px;padding:0 14px;}
+/* Budjetti-välilehti (kustannuslaskelma vs toteuma, 11.12.2026) */
+.bu-kortit{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px;}
+.bu-kortti{background:white;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;}
+.bu-k-otsikko{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#64748b;}
+.bu-k-arvo{font-size:18px;font-weight:800;color:#0f172a;margin-top:2px;font-variant-numeric:tabular-nums;}
+.bu-k-ala{font-size:11.5px;color:#64748b;margin-top:2px;font-variant-numeric:tabular-nums;}
+.bu-taulu{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums;}
+.bu-taulu th{text-align:right;font-size:11px;font-weight:700;color:#64748b;padding:8px 10px;border-bottom:1px solid #e2e8f0;white-space:nowrap;}
+.bu-taulu th:first-child,.bu-taulu td:first-child{text-align:left;}
+.bu-taulu td{text-align:right;padding:8px 10px;border-top:1px solid #eef2f6;white-space:nowrap;}
+.bu-taulu td:first-child{white-space:normal;}
+.bu-taulu tr.bu-yht td{font-weight:800;border-top:2px solid #e2e8f0;}
+.bu-palkki{position:relative;height:8px;background:#eef2f6;border-radius:4px;min-width:90px;margin-top:4px;}
+.bu-palkki i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:#006CB1;}
+.bu-palkki i.yli{background:#dc2626;}
+.bu-palkki b{position:absolute;top:-3px;bottom:-3px;width:2px;background:#0f172a;opacity:.55;}
+.bu-huom{font-size:11.5px;color:#64748b;padding:8px 2px 0;line-height:1.5;}
+.bu-varoitus{font-size:12px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;margin-bottom:10px;}
+.pk-budjetti details{margin-top:10px;}
+.pk-budjetti summary{cursor:pointer;font-size:12px;font-weight:700;color:#34485c;padding:6px 0;}
+.bu-rt{font-size:12.5px;color:#334155;padding:6px 0;border-top:1px solid #eef2f6;}
+.bu-rt:first-child{border-top:none;}
+@media (max-width:560px){.bu-kortit{grid-template-columns:repeat(2,minmax(0,1fr));}.bu-taulu .bu-piilo{display:none;}.bu-k-arvo{font-size:16px;}}
 .pk-hinnat summary{cursor:pointer;padding:11px 0;font-size:12px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:#34485c;}
 .pk-hinnat[open] summary{border-bottom:1px solid #eef2f6;margin-bottom:4px;}
 .mk-btn{min-height:32px;padding:0 12px;}
@@ -1606,6 +1629,7 @@ var pkValilehdet = (function() { try { return JSON.parse(localStorage.getItem('b
 function pkValilehti(id, p) {
   var t = pkValilehdet[id] || 'valut';
   if (t === 'hinnat' && !(p && p.tarjousHinnat && p.tarjousHinnat.length)) t = 'valut';
+  if (t === 'budj' && !onBudjetti(p)) t = 'valut';
   return t;
 }
 function vaihdaValilehti(id, tab) {
@@ -1620,6 +1644,7 @@ function vaihdaValilehti(id, tab) {
     b.setAttribute('aria-selected', on ? 'true' : 'false');
   });
   kortti.querySelectorAll('.pk-paneeli').forEach(function(pn) { pn.hidden = pn.dataset.paneeli !== tab; });
+  if (tab === 'budj') lataaBudjetti(id);
 }
 // Rivien HTML: uusimmat PK_LYHYT ja "Näytä kaikki", jos rivejä on enemmän
 function pkLyhyt(id, lista, rivit, tyhja) {
@@ -1709,7 +1734,8 @@ function korttiHtml(id, p) {
   var hinnat = p.tarjousHinnat && p.tarjousHinnat.length > 0;
   h += '<div class="pk-tabs" role="tablist">' +
     nappi('valut', 'Valut') + nappi('mk', 'Mittakirjat') + nappi('tark', 'Tarkastukset') + nappi('dok', 'Dokumentit') +
-    (hinnat ? nappi('hinnat', 'Tarjoushinnat', p.tarjousHinnat.length) : '') + '</div>';
+    (hinnat ? nappi('hinnat', 'Tarjoushinnat', p.tarjousHinnat.length) : '') +
+    (onBudjetti(p) ? nappi('budj', 'Budjetti') : '') + '</div>';
   h += paneeli('valut', '<div class="pk-sec"><div class="pk-sec-head"><h3>Valut ja kuittaukset</h3><button type="button" class="pk-mini" data-act="uusiValu" data-id="' + id + '">' + ICON_PLUS + ' Uusi valu</button></div>' +
     '<div class="pk-list" id="valut-' + id + '"><div class="pk-tyhja">Ladataan…</div></div></div>');
   h += paneeli('mk', '<div class="pk-sec"><div class="pk-sec-head"><h3>Mittakirjat</h3><button type="button" class="pk-mini" data-act="uusiMk" data-id="' + id + '">' + ICON_PLUS + ' Uusi mittakirja</button></div>' +
@@ -1726,6 +1752,7 @@ function korttiHtml(id, p) {
     });
     h += paneeli('hinnat', '<div class="pk-sec pk-hinnat">' + hh + '</div>');
   }
+  if (onBudjetti(p)) h += paneeli('budj', '<div class="pk-sec pk-budjetti" id="budj-' + id + '"><div class="pk-tyhja">Ladataan…</div></div>');
   h += '</div>'; // pk-body
   h += '</div>'; // proj-card
   return h;
@@ -1766,8 +1793,99 @@ function renderProjektit(snap) {
     if (valuCache[id] === undefined) lataaProjektinValut(id);
   });
   lataaKaikkiMittakirjat(naytettavat);
+  naytettavat.forEach(function(id) { if (avoimetKortit[id] && pkValilehdet[id] === 'budj') lataaBudjetti(id); });
   sovellaSuodatus();
   kohdistaProjektiin();
+}
+
+// ── Budjetti: kustannuslaskelma (SharePoint) vs toteuma (Procountorin ostolaskut, mittakirjat, valut) ──
+// Palvelin: budjettiTilanne (laskenta) ja paivitaBudjetti (kustannuslaskelman luku); yöajo lukee muuttuneet klo 2.50.
+var budjCache = {};      // projektiId -> { data, haettu } | { virhe }
+var budjKesken = {};
+function onBudjetti(p) { return !!(p && (p.budjetti || String(p.tarjousnro || '').trim())); }
+function buEuro(x) { return x == null || isNaN(x) ? '–' : Math.round(x).toLocaleString('fi-FI') + ' €'; }
+function buPros(x) { return x == null || isNaN(x) ? '–' : (Math.round(x * 10) / 10).toLocaleString('fi-FI') + ' %'; }
+function buLuku(x, d) { return x == null || isNaN(x) ? '–' : Number(x).toLocaleString('fi-FI', { maximumFractionDigits: d == null ? 0 : d }); }
+function lataaBudjetti(id, pakota) {
+  var c = budjCache[id];
+  if (c && c.data && !pakota && Date.now() - c.haettu < 5 * 60000) { piirraBudjetti(id); return; }
+  if (budjKesken[id]) return;
+  budjKesken[id] = true;
+  var el = document.getElementById('budj-' + id);
+  if (el && !(c && c.data)) el.innerHTML = '<div class="pk-tyhja">Ladataan budjettia…</div>';
+  firebase.app().functions('europe-west1').httpsCallable('budjettiTilanne', { timeout: 60000 })({ projektiId: id }).then(function(r) {
+    budjCache[id] = { data: r.data, haettu: Date.now() };
+  }).catch(function(e) {
+    budjCache[id] = { virhe: (e && e.message) || String(e) };
+  }).then(function() { budjKesken[id] = false; piirraBudjetti(id); });
+}
+function lueBudjetti(id, nappi) {
+  if (nappi) { nappi.disabled = true; nappi.textContent = 'Luetaan kustannuslaskelmaa…'; }
+  firebase.app().functions('europe-west1').httpsCallable('paivitaBudjetti', { timeout: 120000 })({ projektiId: id }).then(function(r) {
+    var t = r.data || {};
+    naytaToast(/Luettu|Päivitetty|Ennallaan/.test(t.tulos || '') ? '✅ Kustannuslaskelma luettu: ' + (t.tiedosto || '') : (t.tulos || 'Valmis'));
+    if (!/Luettu|Päivitetty|Ennallaan/.test(t.tulos || '')) { budjCache[id] = { data: null, eiLaskelmaa: t.tulos, haettu: Date.now() }; piirraBudjetti(id); return; }
+    lataaBudjetti(id, true);
+  }).catch(function(e) {
+    alert('Kustannuslaskelman luku epäonnistui: ' + ((e && e.message) || e));
+    if (nappi) { nappi.disabled = false; nappi.textContent = 'Lue kustannuslaskelma'; }
+  });
+}
+function piirraBudjetti(id) {
+  var el = document.getElementById('budj-' + id);
+  if (!el) return;
+  var c = budjCache[id] || {};
+  var lueNappi = function(teksti) { return '<button type="button" class="pk-mini" data-act="lueBudjetti" data-id="' + id + '">' + (teksti || 'Lue kustannuslaskelma') + '</button>'; };
+  if (c.virhe) { el.innerHTML = '<div class="pk-list"><div class="pk-tyhja" style="color:#dc2626">Virhe: ' + esc(c.virhe) + '</div></div>'; return; }
+  var t = c.data;
+  if (!t) {
+    el.innerHTML = '<div class="pk-list"><div class="pk-tyhja">' + esc(c.eiLaskelmaa || 'Ladataan…') + '</div></div>';
+    return;
+  }
+  var b = t.budjetti, v = t.vertailu || {}, e = t.eteneminen || {}, m = t.myynti || {};
+  if (!b) {
+    el.innerHTML = '<div class="pk-sec-head"><h3>Budjetti</h3>' + lueNappi() + '</div>' +
+      '<div class="pk-list"><div class="pk-tyhja">Projektille ei ole vielä luettu kustannuslaskelmaa. Laskelma haetaan SharePointista kansiosta <b>Tarjoukset / Kustannuslaskelmat &lt;vuosi&gt;</b>: tiedosto, jonka nimi alkaa tarjousnumerolla ' + esc(t.tarjousnro || '') + '.</div></div>';
+    return;
+  }
+  var myynti = (m.allekirjoitettu || 0) + (m.lahetetty || 0);
+  var h = '<div class="pk-sec-head"><h3>Budjetti vs toteuma</h3>' +
+    '<button type="button" class="pk-mini" data-act="paivitaBudjettiNakyma" data-id="' + id + '" title="Hae toteuma uudelleen">↻</button>' + lueNappi('Lue laskelma uudelleen') + '</div>';
+  if (b.tarkistus && b.tarkistus.length) h += '<div class="bu-varoitus">⚠️ Kustannuslaskelman tarkistus: ' + esc(b.tarkistus.join('; ')) + '</div>';
+  if (t.ymparisto === 'testi') h += '<div class="bu-varoitus">Procountor on vielä testiympäristössä – ostolaskujen toteuma on testidataa.</div>';
+  h += '<div class="bu-kortit">' +
+    '<div class="bu-kortti"><div class="bu-k-otsikko">Myynti (mittakirjat)</div><div class="bu-k-arvo">' + buEuro(myynti) + '</div><div class="bu-k-ala">budjetti ' + buEuro(b.liikevaihto) + ' · ' + buPros(b.liikevaihto ? 100 * myynti / b.liikevaihto : null) + '</div></div>' +
+    '<div class="bu-kortti"><div class="bu-k-otsikko">Kulut (ostolaskut)</div><div class="bu-k-arvo">' + buEuro(v.kulutToteuma) + '</div><div class="bu-k-ala">budjetti ' + buEuro(b.kulut) + ' · ' + buPros(v.kulutKaytetty) + '</div></div>' +
+    '<div class="bu-kortti"><div class="bu-k-otsikko">Valettu</div><div class="bu-k-arvo">' + buLuku(e.valettuM2) + ' m²</div><div class="bu-k-ala">/ ' + buLuku(b.pintaAla) + ' m² · ' + buPros(e.valmiusPros) + '</div></div>' +
+    '<div class="bu-kortti"><div class="bu-k-otsikko">Kate (budjetti)</div><div class="bu-k-arvo">' + buPros(b.katePros) + '</div><div class="bu-k-ala">' + buEuro(b.kate) + '</div></div>' +
+    '</div>';
+  // Ryhmät: budjetti, odotettu tässä vaiheessa (budjetti × valmius), toteuma
+  var rivi = function(nimi, bud, odo, tot, yht) {
+    var pr = bud ? Math.min(100, 100 * (tot || 0) / bud) : (tot ? 100 : 0);
+    var yli = bud && odo != null ? tot > odo * 1.1 && tot > 0 : false;
+    var merkki = bud && odo != null ? '<b style="left:' + Math.min(100, 100 * odo / bud) + '%"></b>' : '';
+    return '<tr' + (yht ? ' class="bu-yht"' : '') + '><td>' + esc(nimi) + (yht ? '' : '<div class="bu-palkki" title="Toteuma budjetista; viiva = odotettu tässä vaiheessa"><i class="' + (yli ? 'yli' : '') + '" style="width:' + pr + '%"></i>' + merkki + '</div>') + '</td>' +
+      '<td>' + buEuro(bud) + '</td><td class="bu-piilo">' + (odo == null ? '–' : buEuro(odo)) + '</td><td>' + buEuro(tot) + '</td></tr>';
+  };
+  h += '<div class="pk-list"><table class="bu-taulu"><thead><tr><th>Kuluryhmä</th><th>Budjetti</th><th class="bu-piilo">Odotettu nyt</th><th>Toteuma</th></tr></thead><tbody>';
+  (v.ryhmat || []).forEach(function(r) { h += rivi(r.ryhma, r.budjetti, r.odotettu, r.toteuma); });
+  h += rivi('Yhteensä', b.kulut, v.kulutOdotettu, v.kulutToteuma, true);
+  h += '</tbody></table></div>';
+  h += '<div class="bu-huom">Odotettu nyt = budjetti × valmiusaste (valettu m² / laskelman m²). Ostolaskut tulevat Procountorista yöllä ja usein viikkojen viiveellä, joten toteuma on alaraja. Työ: budjetin palkkatilit (5000–5100) ja alihankkijoiden laskut samassa ryhmässä. ' + (t.ostolaskuja ? t.ostolaskuja + (t.ostolaskuja === 1 ? ' ostolasku' : ' ostolaskua') + ' kustannuspaikalla ' + esc(t.tarjousnro) + '.' : 'Ei vielä ostolaskuja kustannuspaikalla ' + esc(t.tarjousnro) + '.') + '</div>';
+  // Tileittäin
+  var tilit = (v.tilit || []).filter(function(x) { return x.budjetti || x.toteuma; });
+  if (tilit.length) {
+    h += '<details><summary>Tileittäin (' + tilit.length + ')</summary><div class="pk-list"><table class="bu-taulu"><thead><tr><th>Tili</th><th>Budjetti</th><th>Toteuma</th></tr></thead><tbody>';
+    tilit.forEach(function(x) { h += '<tr><td>' + esc(x.tili + ' ' + (x.nimi || '')) + '</td><td>' + buEuro(x.budjetti) + '</td><td>' + buEuro(x.toteuma) + '</td></tr>'; });
+    h += '</tbody></table></div></details>';
+  }
+  // Betoni: laskelman m³ vs kuormakirjat
+  if (b.betoniM3) h += '<div class="bu-huom">Betoni: laskelmassa ' + buLuku(b.betoniM3, 1) + ' m³ (sis. hukka), kuormakirjojen mukaan toteutunut ' + buLuku(e.betoniM3, 1) + ' m³ (' + (e.valuja || 0) + ' valua).</div>';
+  // Lähde
+  var lahde = b.lahde || {};
+  h += '<div class="bu-huom">Lähde: ' + (lahde.webUrl ? '<a href="' + esc(lahde.webUrl) + '" target="_blank" rel="noopener">' + esc(lahde.nimi || 'kustannuslaskelma') + '</a>' : esc(lahde.nimi || '')) +
+    (lahde.muokattu ? ' · muokattu ' + fiPvm(lahde.muokattu) : '') + (b.luettu ? ' · luettu ' + fiPvm(b.luettu) : '') + '</div>';
+  el.innerHTML = h;
 }
 
 function nayttoMerkki(el, n, teksti) { if (!el) return; el.textContent = teksti; el.hidden = !n; }
@@ -1867,6 +1985,7 @@ function toggleKortti(id, pakota) {
   kortti.classList.toggle('auki', auki);
   var btn = kortti.querySelector('.pk-toggle');
   if (btn) btn.setAttribute('aria-expanded', auki ? 'true' : 'false');
+  if (auki && pkValilehdet[id] === 'budj') lataaBudjetti(id);
 }
 
 // ── Haku ja suodatin ──
@@ -1925,6 +2044,8 @@ document.addEventListener('click', function(e) {
   if (act === 'toggle') toggleKortti(id);
   else if (act === 'kalenteriin') window.location.href = 'kalenteri.html' + (el.dataset.pvm ? '?pvm=' + encodeURIComponent(el.dataset.pvm) : '');
   else if (act === 'tab') vaihdaValilehti(id, el.dataset.tab);
+  else if (act === 'lueBudjetti') lueBudjetti(id, el);
+  else if (act === 'paivitaBudjettiNakyma') lataaBudjetti(id, true);
   else if (act === 'avaaTab') { toggleKortti(id, true); vaihdaValilehti(id, el.dataset.tab); }
   else if (act === 'naytaKaikki') { pkKaikki[id + ':' + el.dataset.lista] = el.dataset.kaikki === '1'; paivitaKortti(id); }
   else if (act === 'avaaPdf') avaaPdf(id);
@@ -2010,7 +2131,7 @@ function kohdistaProjektiin() {
   avaaKohdistusTehty = true;
   toggleKortti(avaaId, true);
   var avaaTab = new URLSearchParams(window.location.search).get('tab');
-  vaihdaValilehti(avaaId, ['valut', 'mk', 'tark', 'dok', 'hinnat'].indexOf(avaaTab) >= 0 ? avaaTab : 'mk');
+  vaihdaValilehti(avaaId, ['valut', 'mk', 'tark', 'dok', 'hinnat', 'budj'].indexOf(avaaTab) >= 0 ? avaaTab : 'mk');
   kortti.scrollIntoView({ behavior: 'smooth', block: 'center' });
   kortti.style.transition = 'box-shadow 0.4s, border-color 0.4s';
   kortti.style.boxShadow = '0 0 0 3px #006CB1';
