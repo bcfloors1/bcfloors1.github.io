@@ -2233,6 +2233,7 @@ function mkRiviHtml(projektinId, mk) {
   if (mk.tila === 'allekirjoitettu') {
     var allekirjAika = mk.allekirjoitettuAika ? new Date(mk.allekirjoitettuAika).toLocaleDateString('fi-FI') : '';
     badgeHtml = '<span class="mk-badge mk-badge-signed">Allekirjoitettu</span>' + (allekirjAika ? '<span class="pk-lisa">allekirjoitettu ' + allekirjAika + '</span>' : '');
+    badgeHtml += mkLaskuMerkki(mk);
     napit =
       '<button type="button" class="mk-btn mk-btn-outline" onclick="window.open(\'' + baseUrl + '/mitta-view.html?id=' + mkId + '\')">Näytä</button>' +
       '<button type="button" class="mk-btn mk-btn-green" onclick="window.open(\'' + baseUrl + '/mitta-view.html?id=' + mkId + '\')">PDF</button>' +
@@ -2742,6 +2743,22 @@ function tallennaPdfSharePointiin(projektiId, alikansio, nimi, pdfDoc) {
   return firebase.app().functions('europe-west1').httpsCallable('tallennaSharePointiin')({
     projektiId: projektiId, alikansio: alikansio, tiedostot: [{ nimi: nimi, base64: base64 }]
   }).then(function(r) { return (r && r.data) || {}; });
+}
+
+// Procountor-lasku (automaatio tai Claude-liitin): "Lasku 712 luonnoksena" + tarkistettavat kohdat title-tekstissä.
+// Uusin lasku näytetään; testiympäristön lasku merkitään (testi). Virhe näytetään punaisena.
+function mkLaskuMerkki(mk) {
+  var l = (mk.procountorLaskut || []).slice(-1)[0];
+  if (l) {
+    var t = ['Keskeneräinen lasku Procountorissa' + (l.ymparisto === 'testi' ? ' (testiympäristö)' : '') + ' – tarkista, hyväksy ja lähetä Procountorissa',
+      l.luotu ? 'Luotu ' + new Date(l.luotu).toLocaleString('fi-FI') + (l.luoja ? ' (' + l.luoja + ')' : '') : '',
+      l.liite === false ? 'Mittakirjaa ei ole liitteenä' : ''].concat((l.tarkista || []).map(function(x) { return '• ' + x; })).filter(Boolean).join('\n');
+    return '<span class="mk-badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe" title="' + esc(t) + '">🧾 Lasku ' + esc(l.laskunro || l.laskuId || '') + ' luonnoksena' +
+      (l.ymparisto === 'testi' ? ' (testi)' : '') + ((l.tarkista || []).length ? ' · tarkista ' + l.tarkista.length : '') + '</span>';
+  }
+  if (mk.laskuVirhe) return '<span class="mk-badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca" title="' + esc('Automaattinen lasku epäonnistui ' + (mk.laskuVirhe.aika ? new Date(mk.laskuVirhe.aika).toLocaleString('fi-FI') : '') + ': ' + (mk.laskuVirhe.viesti || '')) + '">🧾 Lasku epäonnistui</span>';
+  if (mk.laskuKaynnissa) return '<span class="mk-badge" style="background:#f8fafc;color:#475569;border:1px solid #e2e8f0">🧾 Laskua tehdään…</span>';
+  return '';
 }
 
 function mkSpNappi(mk) {
