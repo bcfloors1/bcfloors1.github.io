@@ -3733,6 +3733,15 @@ function valuRiviHtml(projektinId, v) {
   if (tk) lisa.push('<span style="color:#16a34a;font-weight:600">Raudoitus ✓</span>');
   var lt = laskutusTeksti(projektinId, v); if (lt) lisa.push(lt);
   var tanaan = v.pvm === valuTanaan();
+  // Betonitilaus (kalenterin Tilaa betoni): tilattu / ennakkovarattu / tilaamatta 10 pv sisällä
+  var betoniTilaa = '';
+  if (tuleva || tanaan) {
+    var bpv = Math.round((new Date(v.pvm + 'T12:00:00') - new Date(valuTanaan() + 'T12:00:00')) / 86400000);
+    if (v.betoniTilattu) lisa.push('<span style="color:#16a34a;font-weight:600">Betoni tilattu ✓</span>');
+    else if (v.betoniEnnakko) lisa.push('<span style="color:#2563eb;font-weight:600">Betoni ennakkovarattu' + (bpv <= 10 ? ' – tarkenna' : '') + '</span>');
+    else if (bpv <= 10) lisa.push('<span style="color:#dc2626;font-weight:600">Betoni tilaamatta</span>');
+    if (tuleva && !v.betoniTilattu) betoniTilaa = '<a class="mk-btn ' + (bpv <= 10 ? 'mk-btn-primary' : 'mk-btn-outline') + '" style="text-decoration:none;display:inline-flex;align-items:center" href="kalenteri.html?tilaa=' + encodeURIComponent(v._id) + '">' + (v.betoniEnnakko ? 'Tarkenna betoni' : 'Tilaa betoni') + '</a>';
+  }
   // Eilinen (tai aiempi) valu, jonka pöytäkirja on tekemättä
   var eilen = !tuleva && !tanaan && !v.lukittu && v.pvm >= valuEilen();
   var avaa = '<button type="button" class="mk-btn ' + (tuleva ? 'mk-btn-primary' : 'mk-btn-outline') + '" data-act="avaaValu" data-valu="' + esc(v._id) + '">Avaa</button>';
@@ -3740,7 +3749,7 @@ function valuRiviHtml(projektinId, v) {
   var poytakirja = '<button type="button" class="mk-btn ' + (eilen ? 'mk-btn-primary' : 'mk-btn-outline') + '" data-act="betonointi" data-id="' + esc(projektinId) + '" data-valu="' + esc(v._id) + '">Pöytäkirja</button>';
   var whatsapp = v.lukittu ? '' : '<button type="button" class="mk-btn mk-btn-green" data-act="jaaValu" data-valu="' + esc(v._id) + '">WhatsApp</button>';
   // Napit päivän työn järjestyksessä: tänään tarkastus ja kuittauslinkki, eilen pöytäkirja
-  var napit = tuleva ? avaa : tanaan ? tarkastus + whatsapp + avaa : eilen ? poytakirja + avaa + tarkastus : avaa + tarkastus + poytakirja; // menneellä valulla ei WhatsApp-jakoa (linkki valun tiedoissa)
+  var napit = tuleva ? betoniTilaa + avaa : tanaan ? tarkastus + whatsapp + avaa : eilen ? poytakirja + avaa + tarkastus : avaa + tarkastus + poytakirja; // menneellä valulla ei WhatsApp-jakoa (linkki valun tiedoissa)
   return '<div class="pk-rivi' + (tanaan ? ' valu-rivi-tanaan' : eilen ? ' valu-rivi-eilen' : '') + '">' +
     (tanaan ? '<span class="valu-paiva-merkki" style="flex-basis:100%">TÄNÄÄN</span>' : eilen ? '<span class="valu-paiva-merkki" style="flex-basis:100%">BETONOINTIPÖYTÄKIRJA TEKEMÄTTÄ</span>' : '') +
     '<span class="pk-pvm">' + valuPvmFi(v.pvm) + '</span>' +

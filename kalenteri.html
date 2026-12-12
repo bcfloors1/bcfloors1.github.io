@@ -127,6 +127,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#f8fafc;color:var(--
 .mk-puuttuu{color:#dc2626;font-weight:900;}
 .mk-bet-ok{color:#16a34a;font-weight:900;}
 .mk-bet-ei{color:#dc2626;font-weight:900;}
+.mk-bet-ennakko{color:#2563eb;font-weight:900;}
 .mk-pieni{font-size:10px;padding:2px 5px;margin-top:2px;border-radius:4px;}
 .mk-pieni .mk-nimi{-webkit-line-clamp:1;font-weight:600;}
 /* Viikkotaulukko (tietokone) */
@@ -226,9 +227,12 @@ bcKirjaudu(function() {
   }, function(e) { console.error('Valut:', e); });
   db.collection('projects').get().then(function(snap) {
     projektit = [];
-    snap.forEach(function(d) { var x = d.data(); x._id = d.id; projektit.push({ _id: d.id, tyomaa: x.tyomaa || '', tilaaja: x.tilaaja || '', tyonro: x.tyonro || '', osoite: x.osoite || '', arkistoitu: !!x.arkistoitu, rakennetyypit: Array.isArray(x.rakennetyypit) ? x.rakennetyypit : [] }); });
+    snap.forEach(function(d) { var x = d.data(); x._id = d.id; projektit.push({ _id: d.id, tyomaa: x.tyomaa || '', tilaaja: x.tilaaja || '', tyonro: x.tyonro || '', osoite: x.osoite || '', arkistoitu: !!x.arkistoitu, rakennetyypit: Array.isArray(x.rakennetyypit) ? x.rakennetyypit : [],
+      tarjousnro: x.tarjousnro || '', toimittaja: x.toimittaja || '', betoniYhteys: x.betoniYhteys || '', toimittajaTyomaanro: x.toimittajaTyomaanro || '', toimittajaTyomaanumerot: Array.isArray(x.toimittajaTyomaanumerot) ? x.toimittajaTyomaanumerot : [], lisatiedot: Array.isArray(x.lisatiedot) ? x.lisatiedot : [], betoniTilausOletukset: x.betoniTilausOletukset || null }); });
     projektit.sort(function(a, b) { return a.tyomaa.localeCompare(b.tyomaa, 'fi'); });
+    if (window.kasitteleTilausParametri) window.kasitteleTilausParametri();
   }).catch(function(e) { console.error('Projektit:', e); });
+  db.collection('asetukset').doc('betoniasemat').onSnapshot(function(d) { betoniasemat = (d.exists && Array.isArray(d.data().asemat)) ? d.data().asemat : []; btKayttajat = (d.exists && d.data().kayttajat) || {}; if (window.paivitaAsemaValikko) window.paivitaAsemaValikko(); }, function(e) { console.error('Betoniasemat:', e); });
   db.collection('alihankkijat').get().then(function(snap) {
     alihankkijat = [];
     snap.forEach(function(d) { var x = d.data(); x._id = d.id; alihankkijat.push(x); });
@@ -262,7 +266,7 @@ bcKirjaudu(function() {
   <div class="legend-item"><span class="lg-chip" style="border:1px dashed #64748b"></span>Alustava</div>
   <div class="legend-item"><span class="lg-chip" style="background:#dbeafe;opacity:.45"></span>Tehty</div>
   <div class="legend-item"><span class="lg-chip" style="border:1px solid #ef4444"></span><b style="color:#dc2626">!!!</b>&nbsp;Alihankkija puuttuu</div>
-  <div class="legend-item"><b style="color:#16a34a">✓</b>&nbsp;Betoni tilattu&nbsp;&nbsp;<b style="color:#dc2626">✗</b>&nbsp;ei tilattu (7 pv)</div>
+  <div class="legend-item"><b style="color:#16a34a">✓</b>&nbsp;Betoni tilattu&nbsp;&nbsp;<b style="color:#2563eb">E</b>&nbsp;ennakkovarattu&nbsp;&nbsp;<b style="color:#dc2626">✗</b>&nbsp;tilaamatta (10 pv)</div>
 </div>
 <div id="loadingBar" style="text-align:center;padding:20px;color:#006CB1;font-weight:600;">
   Ladataan... ⏳
@@ -359,6 +363,8 @@ bcKirjaudu(function() {
     <label class="ff-check"><input type="checkbox" id="vl-alustava"> Alustava varaus (tiedot tarkentuvat)</label>
     <div class="ff"><label>Lisätietoja</label><input type="text" id="vl-huom" placeholder="Vapaa teksti..."></div>
     <button class="btn-save" onclick="tallennaValu()">Tallenna</button>
+    <button class="btn-sec" id="vl-tilaa" onclick="avaaTilausValulta()" style="display:none">🚚 Tilaa betoni</button>
+    <div class="vl-info" id="vl-tilaus-tila" style="margin:6px 0 0"></div>
     <button class="btn-sec" id="vl-avaa" onclick="avaaProjektipankissa()">Avaa Projektipankissa</button>
     <button class="btn-del" id="vl-poista" onclick="poistaValu()">Poista valu</button>
   </div>
@@ -529,7 +535,7 @@ function openDay(di){
   else dj.forEach(function(j){
     var s=j.subNimi||(j.sub==='BET'?'Betolatt Group':j.sub==='BLG'?'ABC Project (Betonas)':'');
     if(j._valu){
-      h+='<div class="dj" data-id="'+j.id+'" onclick="closeDetail();openEdit(this.dataset.id)"><div class="dj-name">'+j.name+(j.m2?' - '+j.m2+' m²':'')+'</div><div class="dj-meta">'+(s?esc(s):'<span style="color:#dc2626;font-weight:700">alihankkija puuttuu</span>')+' · '+(j.status==='done'?'tehty':j.alustava?'alustava varaus':'varattu')+' · betoni '+(j.betoni==='kyllä'?'tilattu':'ei tilattu')+(j.method?' · '+esc(j.method):'')+(j.note?' · '+esc(j.note):'')+'</div></div>';
+      h+='<div class="dj" data-id="'+j.id+'" onclick="closeDetail();openEdit(this.dataset.id)"><div class="dj-name">'+j.name+(j.m2?' - '+j.m2+' m²':'')+'</div><div class="dj-meta">'+(s?esc(s):'<span style="color:#dc2626;font-weight:700">alihankkija puuttuu</span>')+' · '+(j.status==='done'?'tehty':j.alustava?'alustava varaus':'varattu')+' · betoni '+(j.betoni==='kyllä'?'tilattu'+(j.betoniInfo?' ('+esc(j.betoniInfo)+')':''):j.betoni==='ennakko'?'ennakkovarattu':'tilaamatta')+(j.method?' · '+esc(j.method):'')+(j.note?' · '+esc(j.note):'')+'</div></div>';
       return;
     }
     h+='<div class="dj" data-id="'+j.id+'" onclick="closeDetail();openEdit(this.dataset.id)"><div class="dj-name">'+j.name+(j.m2?' - '+j.m2+' m2':'')+'</div><div class="dj-meta">'+(s?s+' · ':'')+j.status+(j.betoni?' · Betoni: '+j.betoni:'')+(j.method?' · '+j.method:'')+'</div></div>';
@@ -634,10 +640,11 @@ function merkintaLuokka(j) {
   return c;
 }
 function betoniMerkki(j) {
-  if (j.betoni === 'kyllä') return '<span class="mk-bet-ok" title="Betoni tilattu">✓</span>';
+  if (j.betoni === 'kyllä') return '<span class="mk-bet-ok" title="Betoni tilattu' + (j.betoniInfo ? ' ' + esc(j.betoniInfo) : '') + '">✓</span>';
   if (j.status === 'done' || !j.date) return '';
-  var raja = new Date(); raja.setDate(raja.getDate() + 7);
-  return j.date <= iso(raja) ? '<span class="mk-bet-ei" title="Betonia ei tilattu">✗</span>' : '';
+  var raja = new Date(); raja.setDate(raja.getDate() + BETONI_VAROITUS_PV);
+  if (j.betoni === 'ennakko') return '<span class="mk-bet-ennakko" title="Betoni ennakkovarattu – tarkenna tilaus">E</span>' + (j.date <= iso(raja) ? '<span class="mk-bet-ei" title="Tarkenna tilaus">!</span>' : '');
+  return j.date <= iso(raja) ? '<span class="mk-bet-ei" title="Betoni tilaamatta">✗</span>' : '';
 }
 function merkintaHtml(j, pieni) {
   var puuttuu = !j.sub && j.status !== 'done';
@@ -773,7 +780,7 @@ function valuMerkinnaksi(v) {
     name: siisti((v.tyomaa || 'Valu') + (v.valualue ? ' ' + v.valualue : '')),
     m2: siisti(m2), sub: subAvain(ah), subNimi: ah,
     status: valuTehty(v) ? 'done' : 'todo',
-    betoni: v.betoniTilattu ? 'kyllä' : 'ei',
+    betoni: v.betoniTilattu ? 'kyllä' : (v.betoniEnnakko ? 'ennakko' : 'ei'), betoniInfo: betoniTilausInfo(v),
     method: v.valumenetelma || '', note: v.kalenteriHuom || '',
     alustava: !!(v.varaus && v.varaus.alustava) && !valuTehty(v)
   };
@@ -874,6 +881,9 @@ function avaaValuLomake(valuId, pvm, jobId) {
   paivitaRakennetyypit(v && v.rakennetyyppi ? v.rakennetyyppi : null);
   if (v) document.getElementById('vl-kohde-rivi').style.display = 'none';
   document.getElementById('vl-avaa').style.display = v ? 'block' : 'none';
+  document.getElementById('vl-tilaa').style.display = v && !tehty ? 'block' : 'none';
+  document.getElementById('vl-tilaa').textContent = v && v.betoniTilattu ? '🚚 Tilaa / tarkenna betoni' : v && v.betoniEnnakko ? '🚚 Tarkenna betonitilaus' : '🚚 Tilaa betoni';
+  document.getElementById('vl-tilaus-tila').innerHTML = v ? betoniTilausHistoria(v) : '';
   document.getElementById('vl-poista').style.display = j || (v && !v.lukittu && !(v.kuittaus && v.kuittaus.tallennettu)) ? 'block' : 'none';
   document.getElementById('vl-poista').textContent = j ? 'Poista merkintä' : 'Poista valu';
   document.getElementById('valuOverlay').classList.add('open');
@@ -1180,5 +1190,450 @@ document.getElementById('liitaOverlay').addEventListener('click', function(e) { 
   if (/^\d{4}-\d{2}-\d{2}$/.test(p)) siirryPaivaan(p);
 })();
 </script>
+<!-- BETONITILAUS -->
+<style>
+.bt-sheet{max-width:980px !important;}
+.bt-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+.bt-ch{display:inline-block;padding:7px 10px;border-radius:8px;border:1.5px solid var(--border);font-size:13px;margin:0 5px 6px 0;cursor:pointer;background:white;color:var(--text);font-family:inherit;}
+.bt-ch.on{background:#e6f1fb;color:#0c447c;border-color:#85b7eb;font-weight:600;}
+.bt-lb{display:block;font-size:11px;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:.3px;margin:10px 0 5px;}
+.bt-in{width:100%;padding:9px 10px;border:1.5px solid var(--border);border-radius:8px;font-family:inherit;font-size:13px;background:white;color:var(--text);}
+.bt-tyyppi{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:4px;}
+.bt-tyyppi .bt-ch{text-align:center;margin:0;}
+.bt-maara{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.bt-maara button{width:46px;padding:8px 0;border-radius:8px;border:1.5px solid var(--border);background:white;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;}
+.bt-maara input{width:76px;text-align:center;font-weight:700;font-size:16px;padding:8px;border:1.5px solid var(--border);border-radius:8px;font-family:inherit;}
+.bt-aikaruudukko{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:8px;margin:0 0 8px;}
+.bt-aikaruudukko .bt-ch{margin:0;text-align:center;padding:7px 0;}
+.bt-aikaruudukko .bt-saato{grid-column:1/-1;display:flex;gap:6px;justify-content:center;}
+.bt-viesti{width:100%;min-height:330px;padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;font-family:inherit;font-size:13px;line-height:1.5;resize:vertical;}
+.bt-napit{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px;}
+.bt-napit button{padding:11px 6px;border-radius:10px;border:none;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;}
+.bt-p{background:var(--blue);color:white;}
+.bt-s{background:var(--gray);color:var(--text);}
+.bt-wa{background:#1fa855;color:white;}
+.bt-info{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.45;}
+.bt-varoitus{font-size:12.5px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:7px 10px;margin-bottom:8px;}
+.bt-asema{border:1px solid var(--border);border-radius:10px;padding:10px;margin-top:8px;background:#f8fafc;}
+.bt-asema .fr{gap:6px;}
+.bt-asema input,.bt-asema select{width:100%;padding:8px 10px;border:1.5px solid var(--border);border-radius:8px;font-family:inherit;font-size:13px;margin-bottom:6px;}
+.bt-linkki{background:none;border:none;color:var(--blue);font-size:12px;font-weight:700;cursor:pointer;padding:4px 0;font-family:inherit;}
+@media (max-width:760px){.bt-grid{grid-template-columns:1fr;gap:6px;}.bt-maara{gap:6px;}.bt-maara input{width:62px;}.bt-maara button{width:40px;}.bt-viesti{min-height:240px;}.bt-napit{grid-template-columns:1fr 1fr;}.bt-napit .bt-kopioi{grid-column:1/-1;}}
+</style>
+<div class="overlay" id="tilausOverlay">
+  <div class="sheet bt-sheet">
+    <button class="sheet-close" onclick="suljeTilaus()">&#10005;</button>
+    <div class="sheet-title" id="bt-otsikko">Tilaa betoni</div>
+    <div class="vl-info" id="bt-ala"></div>
+    <div id="bt-varoitus"></div>
+    <div class="bt-grid">
+      <div>
+        <div class="bt-tyyppi" id="bt-tyyppi" data-ryhma="tyyppi"></div>
+        <div class="fr">
+          <div><span class="bt-lb">Betoniasema</span><select id="bt-asema" class="bt-in" onchange="btPaivitaViesti()"></select></div>
+          <div><span class="bt-lb">Aseman työmaanro</span><input id="bt-tmnro" class="bt-in" oninput="btPaivitaViesti()"></div>
+        </div>
+        <button type="button" class="bt-linkki" onclick="avaaAsemaLomake()">⚙ Betoniasemat</button>
+        <div id="bt-asemalomake"></div>
+        <span class="bt-lb">Betoni</span><input id="bt-betoni" class="bt-in" oninput="btPaivitaViesti()" placeholder="C25/30, XC1, S3, # 16 mm, käyttöikä 50 v">
+        <span class="bt-lb">Kuitu</span><input id="bt-kuitu" class="bt-in" oninput="btPaivitaViesti()" placeholder="esim. Arcelor HE 90/60, 30 kg/m³ (tyhjä = ei kuitua)">
+        <span class="bt-lb" id="bt-maara-lb">Määrä</span>
+        <div class="bt-maara">
+          <span style="font-size:13px">n.</span><input id="bt-kok" inputmode="decimal" oninput="btKokMuuttui()"><span style="font-size:13px">m³, suoraan</span>
+          <button type="button" onclick="btSuoraan(-5)">−5</button><input id="bt-suoraan" inputmode="decimal" oninput="btPaivitaViesti()"><button type="button" onclick="btSuoraan(5)">+5</button>
+          <span style="font-size:12px;color:var(--muted)">loppu soitosta</span>
+        </div>
+        <div class="bt-info" id="bt-maara-info"></div>
+        <span class="bt-lb">Purku</span><div id="bt-purku" data-ryhma="purku"></div>
+        <div id="bt-linja-osa"><span class="bt-lb">Linjaa</span><div id="bt-linja" data-ryhma="linja"></div></div>
+        <div id="bt-pumppuklo-osa"><span class="bt-lb">Pumppu paikalla</span><div id="bt-pumppuklo" data-ryhma="pumppuKlo"></div></div>
+        <span class="bt-lb">Betoni alkaa</span><div id="bt-betoniklo" data-ryhma="betoniKlo"></div>
+        <span class="bt-lb">Kuormaväli</span><div id="bt-kuormavali" data-ryhma="kuormavali"></div>
+        <div class="fr">
+          <div><span class="bt-lb">Yhteyshenkilö työmaalla</span><input id="bt-yhteys" class="bt-in" oninput="btPaivitaViesti()"></div>
+          <div><span class="bt-lb">Puhelin</span><input id="bt-puh" class="bt-in" inputmode="tel" oninput="btPaivitaViesti()"></div>
+        </div>
+        <span class="bt-lb">Lisätiedot</span><input id="bt-lisa" class="bt-in" oninput="btPaivitaViesti()" placeholder="–">
+      </div>
+      <div>
+        <span class="bt-lb">Vastaanottaja</span>
+        <div id="bt-vastaanottaja" style="font-size:13px;line-height:1.5"></div>
+        <span class="bt-lb">Sähköpostin kopio</span><input id="bt-kopio" class="bt-in" type="email" placeholder="toisen omistajan sähköposti (valinnainen)">
+        <span class="bt-lb">Viesti <span style="font-weight:400;text-transform:none;color:var(--muted)">– voit muokata ennen lähetystä</span></span>
+        <textarea id="bt-viesti" class="bt-viesti" oninput="btViestiMuokattu=true;document.getElementById('bt-palauta').style.display='inline-block'"></textarea>
+        <button type="button" class="bt-linkki" id="bt-palauta" style="display:none" onclick="btViestiMuokattu=false;this.style.display='none';btPaivitaViesti()">↺ Palauta valinnoista</button>
+        <div class="bt-napit">
+          <button type="button" class="bt-p" onclick="lahetaTilaus('sahkoposti')">✉ Sähköposti</button>
+          <button type="button" class="bt-wa" onclick="lahetaTilaus('whatsapp')">WhatsApp</button>
+          <button type="button" class="bt-s bt-kopioi" onclick="lahetaTilaus('kopioi')">⧉ Kopioi teksti</button>
+        </div>
+        <button type="button" class="btn-sec" onclick="lahetaTilaus('puhelin')">☎ Soitettu – merkitse tilatuksi</button>
+        <div class="bt-info" id="bt-edellinen"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+// ══ BETONITILAUS (12.12.2026) ═══════════════════════════════════════
+// Valuvarauksesta valmis tilausviesti betoniasemalle: tiedot projektilta, valulta, edellisen valun pöytäkirjasta
+// ja projektin edellisestä tilauksesta (betoniTilausOletukset). Lähetys omalta Outlookilta (mailto) tai WhatsAppilla;
+// tilaus kirjataan valulle (betoniTilaukset, betoniTilattu / betoniEnnakko). Asemat ja tilaajien nimet/puhelimet:
+// asetukset/betoniasemat {asemat:[{id, nimi, yhteyshenkilo, email, whatsapp}], kayttajat:{<sähköposti>:{nimi, puhelin}}}.
+var BETONI_VAROITUS_PV = 10;
+var betoniasemat = window.betoniasemat || [], btKayttajat = window.btKayttajat || {};
+var BT_PURKU = [{ k: 'suoraan', t: 'Suoraan autosta' }, { k: 'ranni', t: 'Hydrauliränni' }, { k: 'pumi', t: 'Pumi' }, { k: '28', t: '28 m' }, { k: '32', t: '32 m' }, { k: '36', t: '36 m' }, { k: '42', t: '42 m' }, { k: '52', t: '52 m' }];
+var BT_LINJA = ['0', '10', '20', '30', '40', '50', '60', '70', '80', '100'];
+var BT_KUORMAVALI = ['10', '15', '20', '30', '40', '50', '60'];
+var bt = null, btValu = null, btViestiMuokattu = false;
+
+function btOmaSposti() { return (window.bcKayttaja && window.bcKayttaja.email) || ''; }
+// Nimi: tallennettu nimi tai sähköpostin alusta (etunimi.sukunimi → Etunimi Sukunimi)
+function btNimi(sposti) {
+  if (!sposti) return '';
+  var k = btKayttajat[sposti];
+  if (k && k.nimi) return k.nimi;
+  return String(sposti).split('@')[0].split(/[._-]+/).map(function(o) { return o.charAt(0).toUpperCase() + o.slice(1); }).join(' ');
+}
+function betoniTilausInfo(v) {
+  var t = (v.betoniTilaukset || []).slice(-1)[0];
+  if (!t) return '';
+  return fiPvm(String(t.aika || '').slice(0, 10)) + (t.kuka ? ' ' + btNimi(t.kuka).split(' ')[0] : '');
+}
+function betoniTilausHistoria(v) {
+  var l = v.betoniTilaukset || [];
+  if (!l.length) return v.betoniTilattu ? 'Betoni merkitty tilatuksi.' : '';
+  var tapa = { sahkoposti: 'sähköposti', whatsapp: 'WhatsApp', kopioi: 'kopioitu', puhelin: 'puhelin' };
+  return l.slice(-3).map(function(t) {
+    return (t.tyyppi === 'ennakko' ? 'Ennakkovaraus' : t.tyyppi === 'tarkennus' ? 'Tarkennus' : 'Tilaus') + ' ' + fiPvm(String(t.aika || '').slice(0, 10)) +
+      ' · ' + esc(btNimi(t.kuka)) + ' · ' + (tapa[t.tapa] || t.tapa || '') + (t.asema ? ' · ' + esc(t.asema) : '') + (t.m3 ? ' · n. ' + esc(t.m3) + ' m³' : '') + (t.muistiinpano ? ' · ' + esc(t.muistiinpano) : '');
+  }).join('<br>');
+}
+function avaaTilausValulta() {
+  var id = valuEditId; if (!id) return;
+  suljeValuLomake();
+  avaaTilaus(id);
+}
+// Tilauslinkki muualta (projektit.html): kalenteri.html?tilaa=<valuId>
+window.kasitteleTilausParametri = function() {
+  var id = new URLSearchParams(location.search).get('tilaa');
+  if (!id || window._tilausAvattu) return;
+  var yrita = function(n) {
+    var v = valut.filter(function(x) { return x._id === id; })[0];
+    if (v) { window._tilausAvattu = true; siirryPaivaan(v.pvm); render(); avaaTilaus(id); }
+    else if (n > 0) setTimeout(function() { yrita(n - 1); }, 400);
+  };
+  yrita(15);
+};
+
+function btLuku(x) { var n = parseFloat(String(x == null ? '' : x).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : null; }
+function btFi(n) { return String(Math.round(n * 10) / 10).replace('.', ','); }
+// Suoraan tuleva määrä: n. 90 % alaspäin 5 m³:iin; alle 15 m³ kaikki suoraan
+function btOletusSuoraan(kok) { if (!kok) return ''; if (kok < 15) return kok; return Math.max(5, Math.floor(kok * 0.9 / 5) * 5); }
+function btViikonpaiva(pvm) { var d = new Date(pvm + 'T12:00:00'); return ['su', 'ma', 'ti', 'ke', 'to', 'pe', 'la'][d.getDay()]; }
+function btAikaPlus(klo, min) { var m = String(klo || '').match(/^(\d{1,2})[.:](\d{2})$/); if (!m) return ''; var t = (+m[1]) * 60 + (+m[2]) + min; if (t < 0) t = 0; return Math.floor(t / 60) + '.' + String(t % 60).padStart(2, '0'); }
+
+// Edellisen valun pöytäkirja samalta projektilta (ensisijaisesti sama rakennetyyppi): betoni ja kuitu
+function btEdellinenPoytakirja(v) {
+  var l = valut.filter(function(x) { return x.projektiId === v.projektiId && x.poytakirja && x._id !== v._id && (x.pvm || '') <= (v.pvm || '9999'); })
+    .sort(function(a, b) { return String(b.pvm).localeCompare(String(a.pvm)); });
+  var samaRt = l.filter(function(x) { return v.rakennetyyppi && x.rakennetyyppi && x.rakennetyyppi.tunnus === v.rakennetyyppi.tunnus; });
+  return (samaRt[0] || l[0] || {}).poytakirja || null;
+}
+function btBetoniTeksti(pk, rt) {
+  if (pk && pk.lujuusluokka) {
+    var osat = [pk.lujuusluokka];
+    var rl = Array.isArray(pk.rasitusluokat) ? pk.rasitusluokat.join('/') : (pk.rasitusluokat || '');
+    if (rl) osat.push(rl);
+    if (pk.notkeus) osat.push(pk.notkeus);
+    if (pk.raekoko) osat.push('# ' + String(pk.raekoko).replace(/^#\s*/, ''));
+    var ki = Array.isArray(pk.kayttoika) ? pk.kayttoika[0] : pk.kayttoika;
+    if (ki) osat.push('käyttöikä ' + ki);
+    return osat.join(', ');
+  }
+  var m = String((rt && rt.rakenne) || '').match(/C\d{2}\/\d{2}(\s*,\s*X[A-Z]{1,2}\d(\s*\/\s*X[A-Z]{1,2}\d)*)?/);
+  return m ? m[0].replace(/\s*,\s*/g, ', ') : '';
+}
+function btKuituTeksti(pk, rt, p) {
+  if (pk && (pk.kuitutyyppi || pk.kuitumaara)) return [pk.kuitutyyppi, pk.kuitumaara].filter(Boolean).join(', ');
+  var m = String((rt && rt.rakenne) || '').match(/kuitu\s+([^,]+?)\s+(\d+\s*kg\/m³)/i);
+  if (m) return m[1] + ', ' + m[2];
+  var lt = (p.lisatiedot || []).filter(function(x) { return /kuitu/i.test(x.nimi || ''); })[0];
+  return lt ? String(lt.arvo || '') : '';
+}
+function btAsemaOletus(p, ol) {
+  if (ol && ol.asemaId && betoniasemat.some(function(a) { return a.id === ol.asemaId; })) return ol.asemaId;
+  var t = String(p.toimittaja || '').toLowerCase().split(/\s+/)[0];
+  var a = t ? betoniasemat.filter(function(x) { return String(x.nimi || '').toLowerCase().indexOf(t) >= 0; })[0] : null;
+  return a ? a.id : '';
+}
+
+function avaaTilaus(valuId) {
+  var v = valut.filter(function(x) { return x._id === valuId; })[0];
+  if (!v) { alert('Valua ei löytynyt.'); return; }
+  var p = projektit.filter(function(x) { return x._id === v.projektiId; })[0] || {};
+  var ol = p.betoniTilausOletukset || {};
+  var rt = v.rakennetyyppi || null;
+  var pk = btEdellinenPoytakirja(v);
+  var m2 = btLuku(v.m2), paks = rt && btLuku(rt.paksuus);
+  var kok = m2 && paks ? Math.round(m2 * paks / 1000) : null;
+  var aiemmat = v.betoniTilaukset || [];
+  var oma = btOmaSposti();
+  btValu = v; btViestiMuokattu = false;
+  var viim = aiemmat.filter(function(t) { return t.tyyppi !== 'ennakko'; }).slice(-1)[0];
+  bt = {
+    tyyppi: viim || (aiemmat.length && !v.betoniTilattu) ? 'tarkennus' : 'tilaus',
+    purku: ol.purku || '36', linja: ol.linja != null ? ol.linja : '20', pumppuKlo: ol.pumppuKlo || '7.00', betoniKlo: ol.betoniKlo || '7.30', kuormavali: ol.kuormavali || '15',
+    p: p
+  };
+  document.getElementById('bt-ala').textContent = (v.tyomaa || '') + ' · ' + btViikonpaiva(v.pvm) + ' ' + fiPvm(v.pvm) + (v.valualue ? ' · ' + v.valualue : '') + (m2 ? ' · ' + m2 + ' m²' : '') + (paks ? ' × ' + paks + ' mm' : '');
+  var varo = [];
+  if (viim) varo.push('Betoni on jo tilattu ' + fiPvm(String(viim.aika).slice(0, 10)) + ' (' + btNimi(viim.kuka) + '). Uusi viesti lähtee tarkennuksena.');
+  else if (aiemmat.length) varo.push('Betoni on ennakkovarattu ' + fiPvm(String(aiemmat[aiemmat.length - 1].aika).slice(0, 10)) + '. Tämä viesti lähtee tarkennuksena.');
+  if (!kok) varo.push('Määrää ei voitu laskea (valulta puuttuu ' + (!m2 ? 'm²' : 'rakennetyypin paksuus') + ') – kirjoita määrä.');
+  if (!p.tarjousnro) varo.push('Projektilla ei ole tarjousnumeroa – kustannuspaikka puuttuu viestistä.');
+  document.getElementById('bt-varoitus').innerHTML = varo.map(function(x) { return '<div class="bt-varoitus">' + esc(x) + '</div>'; }).join('');
+  window.paivitaAsemaValikko(btAsemaOletus(p, ol));
+  document.getElementById('bt-tmnro').value = ol.tyomaanro || p.toimittajaTyomaanro || (p.toimittajaTyomaanumerot || [])[0] || '';
+  document.getElementById('bt-betoni').value = ol.betoni || btBetoniTeksti(pk, rt);
+  document.getElementById('bt-kuitu').value = ol.kuitu != null && ol.kuitu !== '' ? ol.kuitu : btKuituTeksti(pk, rt, p);
+  document.getElementById('bt-kok').value = kok || '';
+  document.getElementById('bt-suoraan').value = btOletusSuoraan(kok);
+  document.getElementById('bt-maara-info').textContent = kok ? btFi(m2) + ' m² × ' + paks + ' mm = ' + btFi(m2 * paks / 1000) + ' m³ (ilman hukkaa)' : '';
+  document.getElementById('bt-yhteys').value = btNimi(oma);
+  document.getElementById('bt-puh').value = (btKayttajat[oma] && btKayttajat[oma].puhelin) || '';
+  document.getElementById('bt-kopio').value = Object.keys(btKayttajat).filter(function(e) { return e && e !== oma; })[0] || '';
+  document.getElementById('bt-lisa').value = '';
+  document.getElementById('bt-palauta').style.display = 'none';
+  var edell = '';
+  if (ol.aika) edell = 'Edellinen tilaus tälle projektille: ' + fiPvm(String(ol.aika).slice(0, 10)) + (ol.m3 ? ' · n. ' + ol.m3 + ' m³' : '') + (ol.kuka ? ' · ' + esc(btNimi(ol.kuka)) : '') + '. Valinnat on haettu siitä.';
+  if (pk && !ol.betoni) edell += (edell ? '<br>' : '') + 'Betoni ja kuitu edellisen valun pöytäkirjasta (' + fiPvm(pk.valupaiva) + ').';
+  document.getElementById('bt-edellinen').innerHTML = edell;
+  document.getElementById('bt-asemalomake').innerHTML = '';
+  btPiirraValinnat();
+  document.getElementById('tilausOverlay').classList.add('open');
+}
+function suljeTilaus() { document.getElementById('tilausOverlay').classList.remove('open'); btValu = null; bt = null; }
+window.paivitaAsemaValikko = function(valittu) {
+  var sel = document.getElementById('bt-asema'); if (!sel) return;
+  var nyk = valittu != null ? valittu : sel.value;
+  sel.innerHTML = '<option value="">— Valitse asema —</option>' + betoniasemat.map(function(a) {
+    return '<option value="' + esc(a.id) + '"' + (a.id === nyk ? ' selected' : '') + '>' + esc(a.nimi || '?') + (a.yhteyshenkilo ? ' – ' + esc(a.yhteyshenkilo) : '') + '</option>';
+  }).join('');
+  if (bt) btPaivitaViesti();
+};
+
+function btChipit(id, lista, arvo) {
+  document.getElementById(id).innerHTML = lista.map(function(x) {
+    var k = typeof x === 'string' ? x : x.k, t = typeof x === 'string' ? x : x.t;
+    return '<button type="button" class="bt-ch' + (String(arvo) === String(k) ? ' on' : '') + '" data-k="' + esc(k) + '">' + esc(t) + '</button>';
+  }).join('');
+}
+function btAikaLista(arvo, perus) {
+  var l = perus.slice();
+  if (arvo && l.indexOf(arvo) < 0 && arvo !== 'soitosta') l.push(arvo);
+  return l;
+}
+function btPiirraValinnat() {
+  btChipit('bt-tyyppi', [{ k: 'tilaus', t: bt.tyyppi === 'tarkennus' ? 'Tarkennus' : 'Tilaus' }, { k: 'ennakko', t: 'Ennakkovaraus, tarkennetaan' }], bt.tyyppi === 'ennakko' ? 'ennakko' : 'tilaus');
+  btChipit('bt-purku', BT_PURKU, bt.purku);
+  btChipit('bt-linja', BT_LINJA.map(function(x) { return { k: x, t: x === '100' ? '100 m' : x }; }), bt.linja);
+  btChipit('bt-pumppuklo', btAikaLista(bt.pumppuKlo, ['6.30', '7.00', '7.30']).concat([{ k: 'muu', t: 'Muu…' }]), bt.pumppuKlo);
+  btChipit('bt-betoniklo', btAikaLista(bt.betoniKlo, ['7.30', '8.00']).concat([{ k: 'soitosta', t: 'Soitosta' }, { k: 'muu', t: 'Muu…' }]), bt.betoniKlo);
+  btChipit('bt-kuormavali', BT_KUORMAVALI.map(function(x) { return { k: x, t: x === '60' ? '60 min' : x }; }), bt.kuormavali);
+  var pumppu = /^\d+$/.test(bt.purku), linja = pumppu || bt.purku === 'pumi';
+  document.getElementById('bt-linja-osa').style.display = linja ? 'block' : 'none';
+  document.getElementById('bt-pumppuklo-osa').style.display = pumppu ? 'block' : 'none';
+  document.getElementById('bt-maara-lb').textContent = bt.tyyppi === 'ennakko' ? 'Määrä (arvio)' : 'Määrä';
+  btPaivitaViesti();
+}
+// Aikaruudukko "Muu…": puolen tunnin välein 5.00–14.30 + ±15 min
+function btAvaaAika(ryhma, kohde) {
+  var vanha = document.querySelector('.bt-aikaruudukko');
+  if (vanha) { var oli = vanha.dataset.ryhma === ryhma; vanha.remove(); if (oli) return; }
+  var nyk = bt[ryhma] && bt[ryhma] !== 'soitosta' ? bt[ryhma] : '7.00';
+  var div = document.createElement('div'); div.className = 'bt-aikaruudukko'; div.dataset.ryhma = ryhma;
+  var h = '';
+  for (var t = 300; t <= 870; t += 30) { var k = Math.floor(t / 60) + '.' + String(t % 60).padStart(2, '0'); h += '<button type="button" class="bt-ch' + (k === nyk ? ' on' : '') + '" data-aika="' + k + '">' + k + '</button>'; }
+  h += '<div class="bt-saato"><button type="button" class="bt-ch" data-saato="-15">−15 min</button><span class="bt-ch on" style="cursor:default">' + nyk + '</span><button type="button" class="bt-ch" data-saato="15">+15 min</button></div>';
+  div.innerHTML = h;
+  kohde.parentNode.insertBefore(div, kohde.nextSibling);
+}
+document.addEventListener('click', function(e) {
+  var ov = document.getElementById('tilausOverlay');
+  if (!bt || !ov.classList.contains('open')) return;
+  var ch = e.target.closest('button.bt-ch'); if (!ch) return;
+  var ruutu = ch.closest('.bt-aikaruudukko');
+  if (ruutu) {
+    var r = ruutu.dataset.ryhma;
+    if (ch.dataset.aika) {
+      bt[r] = ch.dataset.aika;
+      if (r === 'pumppuKlo') bt.betoniKlo = btAikaPlus(bt.pumppuKlo, 30) || bt.betoniKlo;
+      ruutu.remove(); btPiirraValinnat(); return;
+    }
+    if (ch.dataset.saato) {
+      var base = bt[r] && bt[r] !== 'soitosta' ? bt[r] : '7.00';
+      bt[r] = btAikaPlus(base, +ch.dataset.saato) || base;
+      if (r === 'pumppuKlo') bt.betoniKlo = btAikaPlus(bt.pumppuKlo, 30) || bt.betoniKlo;
+      var kohde = ruutu.previousElementSibling;
+      btPiirraValinnat();
+      var uusi = document.querySelector('[data-ryhma="' + r + '"]');
+      ruutu.remove(); btAvaaAika(r, uusi);
+      return;
+    }
+    return;
+  }
+  var ryhmaEl = ch.closest('[data-ryhma]'); if (!ryhmaEl) return;
+  var ryhma = ryhmaEl.dataset.ryhma, k = ch.dataset.k;
+  if (k === 'muu') { btAvaaAika(ryhma, ryhmaEl); return; }
+  if (ryhma === 'tyyppi') {
+    var aiemmat = (btValu.betoniTilaukset || []).length;
+    bt.tyyppi = k === 'ennakko' ? 'ennakko' : (aiemmat ? 'tarkennus' : 'tilaus');
+  } else bt[ryhma] = k;
+  if (ryhma === 'pumppuKlo') bt.betoniKlo = btAikaPlus(k, 30) || bt.betoniKlo;
+  var r2 = document.querySelector('.bt-aikaruudukko'); if (r2) r2.remove();
+  btPiirraValinnat();
+});
+function btSuoraan(d) { var el = document.getElementById('bt-suoraan'), kok = btLuku(document.getElementById('bt-kok').value); var n = (btLuku(el.value) || 0) + d; if (n < 0) n = 0; if (kok && n > kok) n = kok; el.value = n; btPaivitaViesti(); }
+function btKokMuuttui() { var kok = btLuku(document.getElementById('bt-kok').value); document.getElementById('bt-suoraan').value = btOletusSuoraan(kok); btPaivitaViesti(); }
+function btAsema() { var id = document.getElementById('bt-asema').value; return betoniasemat.filter(function(a) { return a.id === id; })[0] || null; }
+
+function btViesti() {
+  var v = btValu, p = bt.p, a = btAsema();
+  var kok = btLuku(document.getElementById('bt-kok').value), suor = btLuku(document.getElementById('bt-suoraan').value);
+  var ennakko = bt.tyyppi === 'ennakko', tark = bt.tyyppi === 'tarkennus';
+  var r = [];
+  r.push((ennakko ? 'BETONIN ENNAKKOVARAUS' : tark ? 'BETONITILAUS (TARKENNUS)' : 'BETONITILAUS') + ' – BC Floors Oy' + (ennakko ? ' (määrä ja ajat tarkennetaan)' : ''));
+  r.push('');
+  r.push('Pvm: ' + btViikonpaiva(v.pvm) + ' ' + fiPvm(v.pvm));
+  r.push('Työmaa: ' + (v.tyomaa || p.tyomaa || '') + (p.osoite ? ', ' + p.osoite : ''));
+  var tm = document.getElementById('bt-tmnro').value.trim();
+  var idRivi = [];
+  if (tm) idRivi.push('Aseman työmaanro: ' + tm);
+  if (p.tarjousnro) idRivi.push('Kustannuspaikka: ' + p.tarjousnro);
+  if (idRivi.length) r.push(idRivi.join(' · '));
+  r.push('');
+  if (kok) r.push('Määrä: n. ' + btFi(kok) + ' m³' + (suor != null && suor < kok ? ', josta suoraan ' + btFi(suor) + ' m³, loppu soitosta' : ''));
+  var bet = document.getElementById('bt-betoni').value.trim(); if (bet) r.push('Betoni: ' + bet);
+  var kui = document.getElementById('bt-kuitu').value.trim(); if (kui) r.push('Kuitu: ' + kui);
+  r.push('');
+  var pumppu = /^\d+$/.test(bt.purku), linja = bt.linja && bt.linja !== '0' ? ' + linjaa ' + bt.linja + ' m' : '';
+  if (pumppu) r.push('Pumppu: ' + bt.purku + ' m' + linja + ', paikalla klo ' + bt.pumppuKlo);
+  else if (bt.purku === 'pumi') r.push('Purku: Pumi' + linja);
+  else if (bt.purku === 'ranni') r.push('Purku: autot hydraulirännillä, ei pumppua');
+  else r.push('Purku: suoraan autosta');
+  r.push('Betoni alkaa: ' + (bt.betoniKlo === 'soitosta' ? 'soitosta' : 'klo ' + bt.betoniKlo) + ', kuormaväli ' + bt.kuormavali + ' min');
+  r.push('');
+  var yh = document.getElementById('bt-yhteys').value.trim(), puh = document.getElementById('bt-puh').value.trim();
+  if (yh || puh) r.push('Yhteyshenkilö työmaalla: ' + [yh, puh ? 'puh. ' + puh : ''].filter(Boolean).join(', '));
+  r.push('Laskutus: BC Floors Oy' + (p.tarjousnro ? ', viite: kustannuspaikka ' + p.tarjousnro : ''));
+  r.push('Lisätiedot: ' + (document.getElementById('bt-lisa').value.trim() || '–'));
+  return r.join('\n');
+}
+function btPaivitaViesti() {
+  if (!bt || !btValu) return;
+  var a = btAsema();
+  document.getElementById('bt-vastaanottaja').innerHTML = a
+    ? esc(a.nimi || '') + (a.yhteyshenkilo ? ' – ' + esc(a.yhteyshenkilo) : '') + '<br><span style="color:var(--muted)">✉ ' + (a.email ? esc(a.email) : 'ei sähköpostia') + ' · WhatsApp ' + (a.whatsapp ? esc(a.whatsapp) : 'ei numeroa') + '</span>'
+    : '<span style="color:#b45309">Valitse betoniasema tai lisää se ⚙ Betoniasemat -kohdasta.</span>';
+  if (!btViestiMuokattu) document.getElementById('bt-viesti').value = btViesti();
+}
+
+function btPuhelinTyyppi() { var ua = navigator.userAgent || ''; if (/Android/i.test(ua)) return 'android'; if (/iPhone|iPad|iPod/i.test(ua)) return 'ios'; return ''; }
+function btWaNumero(puh) {
+  var s = String(puh || '').replace(/[^\d+]/g, ''); if (!s) return '';
+  if (s.charAt(0) === '+') return s.slice(1); if (s.indexOf('00') === 0) return s.slice(2);
+  if (s.charAt(0) === '0') return '358' + s.slice(1); return s;
+}
+function btAvaaWhatsApp(teksti, numero) {
+  var num = btWaNumero(numero), tyyppi = btPuhelinTyyppi();
+  var verkko = 'https://wa.me/' + num + '?text=' + encodeURIComponent(teksti);
+  if (!tyyppi) { window.open(verkko, '_blank'); return; }
+  if (!num && navigator.share) { navigator.share({ text: teksti }).catch(function(e) { if (!e || e.name !== 'AbortError') location.href = verkko; }); return; }
+  var kysely = 'send?' + (num ? 'phone=' + num + '&' : '') + 'text=' + encodeURIComponent(teksti);
+  location.href = tyyppi === 'android' ? 'intent://' + kysely + '#Intent;scheme=whatsapp;S.browser_fallback_url=' + encodeURIComponent(verkko) + ';end' : 'whatsapp://' + kysely;
+}
+function btKopioi(teksti) {
+  if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(teksti).catch(function() {});
+  var t = document.createElement('textarea'); t.value = teksti; document.body.appendChild(t); t.select();
+  try { document.execCommand('copy'); } catch (e) {} t.remove(); return Promise.resolve();
+}
+
+function lahetaTilaus(tapa) {
+  if (!bt || !btValu) return;
+  var v = btValu, a = btAsema(), teksti = document.getElementById('bt-viesti').value;
+  var oma = btOmaSposti(), tyyppi = bt.tyyppi;
+  if (tapa === 'sahkoposti' && !(a && a.email)) { alert('Valitulla asemalla ei ole sähköpostiosoitetta. Lisää se ⚙ Betoniasemat -kohdasta tai käytä WhatsAppia / kopiointia.'); return; }
+  var muistiinpano = '';
+  if (tapa === 'puhelin') { muistiinpano = prompt('Muistiinpano (esim. "Soitettu, myyjä vahvisti")', ''); if (muistiinpano === null) return; }
+  // Avataan heti napin painalluksesta – puhelimessa WhatsApp / sähköposti ei aukea myöhemmin
+  var kopio = document.getElementById('bt-kopio').value.trim();
+  var otsikko = (tyyppi === 'ennakko' ? 'Betonin ennakkovaraus' : tyyppi === 'tarkennus' ? 'Betonitilaus (tarkennus)' : 'Betonitilaus') + ' – ' + (v.tyomaa || '') + ' ' + btViikonpaiva(v.pvm) + ' ' + fiPvm(v.pvm);
+  if (tapa === 'sahkoposti') location.href = 'mailto:' + encodeURIComponent(a.email) + '?' + (kopio ? 'cc=' + encodeURIComponent(kopio) + '&' : '') + 'subject=' + encodeURIComponent(otsikko) + '&body=' + encodeURIComponent(teksti);
+  else if (tapa === 'whatsapp') btAvaaWhatsApp(teksti, a && a.whatsapp);
+  else if (tapa === 'kopioi') btKopioi(teksti);
+  var kok = btLuku(document.getElementById('bt-kok').value), suor = btLuku(document.getElementById('bt-suoraan').value);
+  var nyt = new Date().toISOString();
+  var kirjaus = {
+    tyyppi: tyyppi, tapa: tapa, aika: nyt, kuka: oma,
+    asema: a ? a.nimi || '' : '', vastaanottaja: tapa === 'sahkoposti' ? a.email : tapa === 'whatsapp' ? (a && a.whatsapp) || 'WhatsApp' : a ? (a.yhteyshenkilo || a.nimi || '') : '',
+    m3: kok, suoraan: suor, purku: bt.purku, linja: bt.linja, pumppuKlo: bt.pumppuKlo, betoniKlo: bt.betoniKlo, kuormavali: bt.kuormavali,
+    teksti: teksti, muistiinpano: muistiinpano || ''
+  };
+  var paiv = { betoniTilaukset: firebase.firestore.FieldValue.arrayUnion(kirjaus) };
+  if (tyyppi === 'ennakko') paiv.betoniEnnakko = true; else paiv.betoniTilattu = true;
+  var oletukset = {
+    asemaId: a ? a.id : '', tyomaanro: document.getElementById('bt-tmnro').value.trim(),
+    betoni: document.getElementById('bt-betoni').value.trim(), kuitu: document.getElementById('bt-kuitu').value.trim(),
+    purku: bt.purku, linja: bt.linja, pumppuKlo: bt.pumppuKlo, betoniKlo: bt.betoniKlo, kuormavali: bt.kuormavali,
+    aika: nyt, kuka: oma, m3: kok
+  };
+  var pid = v.projektiId;
+  var omat = {}; if (oma) omat[oma] = { nimi: document.getElementById('bt-yhteys').value.trim(), puhelin: document.getElementById('bt-puh').value.trim() };
+  if (kopio && kopio !== oma && !btKayttajat[kopio]) omat[kopio] = { nimi: '', puhelin: '' };
+  Promise.all([
+    db.collection('valut').doc(v._id).update(paiv),
+    pid ? db.collection('projects').doc(pid).update({ betoniTilausOletukset: oletukset }) : Promise.resolve(),
+    oma ? db.collection('asetukset').doc('betoniasemat').set({ kayttajat: omat }, { merge: true }) : Promise.resolve()
+  ]).then(function() {
+    var p = projektit.filter(function(x) { return x._id === pid; })[0]; if (p) p.betoniTilausOletukset = oletukset;
+    if (tapa === 'kopioi') alert('Viesti kopioitu leikepöydälle ja betoni merkitty ' + (tyyppi === 'ennakko' ? 'ennakkovaratuksi' : 'tilatuksi') + '.');
+  }).catch(function(e) { alert('Tilauksen kirjaus epäonnistui: ' + e.message); });
+  suljeTilaus();
+}
+
+// ── Betoniasemarekisteri ──
+function avaaAsemaLomake(id) {
+  var el = document.getElementById('bt-asemalomake');
+  if (el.innerHTML && id === undefined) { el.innerHTML = ''; return; }
+  var valittu = id !== undefined ? id : document.getElementById('bt-asema').value;
+  var a = betoniasemat.filter(function(x) { return x.id === valittu; })[0] || {};
+  el.innerHTML = '<div class="bt-asema">' +
+    '<select id="ba-valinta" onchange="avaaAsemaLomake(this.value)"><option value="">+ Uusi asema</option>' + betoniasemat.map(function(x) { return '<option value="' + esc(x.id) + '"' + (x.id === a.id ? ' selected' : '') + '>' + esc(x.nimi) + '</option>'; }).join('') + '</select>' +
+    '<div class="fr"><input id="ba-nimi" placeholder="Asema, esim. Schwenk Kerava" value="' + esc(a.nimi || '') + '"><input id="ba-yh" placeholder="Myyjä" value="' + esc(a.yhteyshenkilo || '') + '"></div>' +
+    '<div class="fr"><input id="ba-email" type="email" placeholder="Tilausten sähköposti" value="' + esc(a.email || '') + '"><input id="ba-wa" inputmode="tel" placeholder="WhatsApp-numero" value="' + esc(a.whatsapp || '') + '"></div>' +
+    '<div class="fr"><button type="button" class="btn-sec" style="margin:0" onclick="tallennaAsema(\'' + esc(a.id || '') + '\')">Tallenna asema</button>' +
+    (a.id ? '<button type="button" class="btn-del" style="margin:0" onclick="poistaAsema(\'' + esc(a.id) + '\')">Poista</button>' : '<span></span>') + '</div></div>';
+}
+function tallennaAsema(id) {
+  var nimi = document.getElementById('ba-nimi').value.trim();
+  if (!nimi) { alert('Kirjoita aseman nimi.'); return; }
+  var uusi = { id: id || ('a' + Date.now()), nimi: nimi, yhteyshenkilo: document.getElementById('ba-yh').value.trim(), email: document.getElementById('ba-email').value.trim(), whatsapp: document.getElementById('ba-wa').value.trim() };
+  var lista = betoniasemat.filter(function(x) { return x.id !== uusi.id; }).concat([uusi]).sort(function(x, y) { return String(x.nimi).localeCompare(String(y.nimi), 'fi'); });
+  db.collection('asetukset').doc('betoniasemat').set({ asemat: lista, paivitetty: new Date().toISOString() }, { merge: true }).then(function() {
+    betoniasemat = lista; window.paivitaAsemaValikko(uusi.id); document.getElementById('bt-asemalomake').innerHTML = '';
+  }).catch(function(e) { alert('Tallennus epäonnistui: ' + e.message); });
+}
+function poistaAsema(id) {
+  if (!confirm('Poistetaanko asema?')) return;
+  var lista = betoniasemat.filter(function(x) { return x.id !== id; });
+  db.collection('asetukset').doc('betoniasemat').set({ asemat: lista, paivitetty: new Date().toISOString() }, { merge: true }).then(function() {
+    betoniasemat = lista; window.paivitaAsemaValikko(''); document.getElementById('bt-asemalomake').innerHTML = '';
+  }).catch(function(e) { alert('Poisto epäonnistui: ' + e.message); });
+}
+document.getElementById('tilausOverlay').addEventListener('click', function(e) { if (e.target === this) suljeTilaus(); });
+// Projektit voivat latautua ennen tätä lohkoa
+if (projektit.length) window.kasitteleTilausParametri();
+</script>
+
 </body>
 </html>
