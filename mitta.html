@@ -661,6 +661,7 @@ document.addEventListener('DOMContentLoaded', function() {
           addRow();
           var rid = rowCount;
           var descEl = document.getElementById('desc_' + rid);
+          if (r.lisa) r = Object.assign({}, r, { kuvaus: r.lisa.kuvaus || r.kuvaus, maara: r.lisa.ostohinta, yksikko: '%', hinta: r.lisa.prosentti, selite: r.lisa.selite || '' }); // prosenttirivi muokattavaksi
           asetaKuvaus(rid, r.kuvaus || '');
           var dateEl = document.getElementById('date_' + rid);
           if (dateEl) {
@@ -781,7 +782,7 @@ function addRow() {
   tr.innerHTML = dateCell
     + kuvaustd
     + '<td><input type="number" id="qty_' + id + '" placeholder="0" step="0.1" oninput="calcRow(' + id + ')"></td>'
-    + '<td class="yks-cell"><select id="unit_' + id + '">' + MITTA_YKSIKOT.map(function(y) { return '<option>' + y + '</option>'; }).join('') + '</select></td>'
+    + '<td class="yks-cell"><select id="unit_' + id + '" onchange="calcRow(' + id + ')">' + MITTA_YKSIKOT.map(function(y) { return '<option>' + y + '</option>'; }).join('') + '</select></td>'
     + '<td><input type="number" id="price_' + id + '" placeholder="0,00" step="0.01" oninput="calcRow(' + id + ')" onblur="muotoileHinta(this)"></td>'
     + '<td class="calc" style="white-space:nowrap;" id="total_' + id + '">—</td>'
     + '<td style="text-align:center;max-width:none;overflow:visible;"><button class="del-btn" onclick="delRow(' + id + ')">✕</button></td>'
@@ -913,10 +914,19 @@ function hintaKahdella(v) {
   return isFinite(n) ? n.toFixed(2) : String(v);
 }
 function muotoileHinta(el) { if (el && el.value !== '') el.value = hintaKahdella(el.value); }
+// Prosenttirivi (yksikkö %, esim. "Urakkaan kuulumattomat materiaalit, yleiskustannuslisä 15 %"):
+// Määrä = ostohinta €, €/yks = lisäprosentti → yhteensä = ostohinta × (1 + % / 100).
+// Tallennetaan muodossa 1 erä × yhteissumma + selite "Ostohinta X € + 15 %" (kenttä lisa palauttaa muokkausnäkymän),
+// jolloin asiakkaan näkymä, PDF, summat ja Procountor-lasku toimivat ilman muutoksia.
+function onProsenttiRivi(id) { var u = document.getElementById('unit_' + id); return !!u && u.value === '%'; }
+function prosenttiTeksti(n) { return Number(n).toLocaleString('fi-FI', { maximumFractionDigits: 2 }); }
 function calcRow(id) {
   var qty = parseFloat(document.getElementById('qty_'+id).value) || 0;
   var price = parseFloat(document.getElementById('price_'+id).value) || 0;
-  var total = qty * price;
+  var pros = onProsenttiRivi(id);
+  var total = pros ? qty * (1 + price / 100) : qty * price;
+  var qEl = document.getElementById('qty_'+id);
+  if (qEl) { qEl.placeholder = pros ? 'ostohinta €' : '0'; qEl.title = pros ? 'Ostohinta (€, alv 0 %) – rivin summa = ostohinta + ' + prosenttiTeksti(price) + ' %' : ''; }
   var cell = document.getElementById('total_'+id);
   if (qty !== 0 && price !== 0) {
     cell.textContent = total.toLocaleString('fi-FI', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' €';
@@ -1052,6 +1062,19 @@ function keraaRivitData() {
       yksikko: yksikko,
       hinta:   hinta
     };
+    if (yksikko === '%' && String(maara).trim() !== '') {
+      var ost = parseFloat(String(maara).replace(',', '.')) || 0, pr = parseFloat(String(hinta).replace(',', '.')) || 0;
+      var nimi = String(kuvaus).replace(/\s*\(\s*[\d\s.,]+\s*€\s*\/\s*%\s*\)\s*$/, '').trim();
+      rivi = {
+        selite:  'Ostohinta ' + ost.toLocaleString('fi-FI', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' € + ' + prosenttiTeksti(pr) + ' %' + (selite ? '\n' + selite : ''),
+        pvm:     rivi.pvm,
+        kuvaus:  nimi,
+        maara:   '1',
+        yksikko: 'erä',
+        hinta:   (Math.round(ost * (1 + pr / 100) * 100) / 100).toFixed(2),
+        lisa:    { ostohinta: ost, prosentti: pr, kuvaus: kuvaus, selite: selite }
+      };
+    }
     if (tr.dataset.valu) rivi.valuId = tr.dataset.valu; // rivi tehty valusta (laskutuksen seuranta)
     rivit.push(rivi);
   });
@@ -2014,6 +2037,7 @@ function vrLisaa() {
       if (tr) tr.dataset.valu = v._id;
     } else {
       var r = x.r;
+      if (r.lisa) r = Object.assign({}, r, { kuvaus: r.lisa.kuvaus || r.kuvaus, yksikko: '%', hinta: r.lisa.prosentti }); // prosenttirivi: ostohinta jää tyhjäksi
       var pvmEl = document.getElementById('pvm');
       vrAsetaPvm(id, pvmEl ? (pvmEl.getAttribute('data-fi') || vrFi(pvmEl.value)) : '');
       asetaKuvaus(id, r.kuvaus);
