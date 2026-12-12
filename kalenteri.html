@@ -130,6 +130,10 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:#f8fafc;color:var(--
 .mk-bet-ennakko{color:#2563eb;font-weight:900;}
 .mk-pieni{font-size:10px;padding:2px 5px;margin-top:2px;border-radius:4px;}
 .mk-pieni .mk-nimi{-webkit-line-clamp:1;font-weight:600;}
+.mk-alue{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.mk-pieni{display:flex;align-items:center;gap:3px;}.mk-pieni .mk-nimi{flex:1;min-width:0;}
+.mk-pmerkit{flex:none;font-size:10px;}
+.mk-osa{display:inline-block;font-size:10px;font-weight:700;padding:0 4px;border-radius:4px;background:rgba(0,0,0,.08);margin-right:3px;}
 /* Viikkotaulukko (tietokone) */
 .vk-wrap{padding:10px 12px 90px;}
 .vk{width:100%;border-collapse:collapse;table-layout:fixed;background:white;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.06);}
@@ -535,7 +539,7 @@ function openDay(di){
   else dj.forEach(function(j){
     var s=j.subNimi||(j.sub==='BET'?'Betolatt Group':j.sub==='BLG'?'ABC Project (Betonas)':'');
     if(j._valu){
-      h+='<div class="dj" data-id="'+j.id+'" onclick="closeDetail();openEdit(this.dataset.id)"><div class="dj-name">'+j.name+(j.m2?' - '+j.m2+' m²':'')+'</div><div class="dj-meta">'+(s?esc(s):'<span style="color:#dc2626;font-weight:700">alihankkija puuttuu</span>')+' · '+(j.status==='done'?'tehty':j.alustava?'alustava varaus':'varattu')+' · betoni '+(j.betoni==='kyllä'?'tilattu'+(j.betoniInfo?' ('+esc(j.betoniInfo)+')':''):j.betoni==='ennakko'?'ennakkovarattu':'tilaamatta')+(j.method?' · '+esc(j.method):'')+(j.note?' · '+esc(j.note):'')+'</div></div>';
+      h+='<div class="dj" data-id="'+j.id+'" onclick="closeDetail();openEdit(this.dataset.id)"><div class="dj-name">'+j.name+(j.alue?' '+j.alue:'')+(j.osa?' ('+j.osa+')':'')+(j.m2?' – '+m2Teksti(j.m2):'')+'</div><div class="dj-meta">'+(s?esc(s):'<span style="color:#dc2626;font-weight:700">alihankkija puuttuu</span>')+' · '+(j.status==='done'?'tehty':j.alustava?'alustava varaus':'varattu')+' · betoni '+(j.betoni==='kyllä'?'tilattu'+(j.betoniInfo?' ('+esc(j.betoniInfo)+')':''):j.betoni==='ennakko'?'ennakkovarattu':'tilaamatta')+(j.method?' · '+esc(j.method):'')+(j.note?' · '+esc(j.note):'')+'</div></div>';
       return;
     }
     h+='<div class="dj" data-id="'+j.id+'" onclick="closeDetail();openEdit(this.dataset.id)"><div class="dj-name">'+j.name+(j.m2?' - '+j.m2+' m2':'')+'</div><div class="dj-meta">'+(s?s+' · ':'')+j.status+(j.betoni?' · Betoni: '+j.betoni:'')+(j.method?' · '+j.method:'')+'</div></div>';
@@ -642,18 +646,32 @@ function merkintaLuokka(j) {
 function betoniMerkki(j) {
   if (j.betoni === 'kyllä') return '<span class="mk-bet-ok" title="Betoni tilattu' + (j.betoniInfo ? ' ' + esc(j.betoniInfo) : '') + '">✓</span>';
   if (j.status === 'done' || !j.date) return '';
-  var raja = new Date(); raja.setDate(raja.getDate() + BETONI_VAROITUS_PV);
+  var raja = new Date(); raja.setDate(raja.getDate() + (window.BETONI_VAROITUS_PV || 10));
   if (j.betoni === 'ennakko') return '<span class="mk-bet-ennakko" title="Betoni ennakkovarattu – tarkenna tilaus">E</span>' + (j.date <= iso(raja) ? '<span class="mk-bet-ei" title="Tarkenna tilaus">!</span>' : '');
   return j.date <= iso(raja) ? '<span class="mk-bet-ei" title="Betoni tilaamatta">✗</span>' : '';
+}
+// Määrä näkyviin: "1030 m²", "500–900 m²" tai arviosta "2150 m² · koko liittovalu 7.–8.1."
+function m2Teksti(m2) {
+  var t = String(m2 || '').trim(); if (!t) return '';
+  var m = t.match(/^((?:n\.\s*)?\d[\d\s.,]*(?:\s*[–-]\s*\d[\d\s.,]*)?)\s*(?:m²|m2)?\s*[,·]?\s*(.*)$/);
+  if (!m) return t;
+  var luku = m[1].trim().replace(/\s*-\s*/, '–'), loput = m[2].trim().replace(/^\((.*)\)$/, '$1').trim();
+  return luku + ' m²' + (loput ? ' · ' + loput : '');
 }
 function merkintaHtml(j, pieni) {
   var puuttuu = !j.sub && j.status !== 'done';
   var tiedot = [];
-  if (j.m2) tiedot.push(j.m2 + ' m²');
+  if (j.m2) tiedot.push(m2Teksti(j.m2));
   var lyh = subLyhenne(j); if (lyh) tiedot.push(lyh);
-  return '<div class="' + merkintaLuokka(j) + (pieni ? ' mk-pieni' : '') + '" data-id="' + j.id + '" onclick="event.stopPropagation();openEdit(this.dataset.id)">' +
+  var merkit = (puuttuu ? '<span class="mk-puuttuu" title="Alihankkija puuttuu">!!!</span> ' : '') + betoniMerkki(j);
+  var osa = j.osa ? '<span class="mk-osa" title="Monipäiväinen valu">' + j.osa + '</span>' : '';
+  var otsikko = esc(j.name + (j.alue ? ' ' + j.alue : '') + (j.osa ? ' (' + j.osa + ')' : ''));
+  if (pieni) return '<div class="' + merkintaLuokka(j) + ' mk-pieni" title="' + otsikko + '" data-id="' + j.id + '" onclick="event.stopPropagation();openEdit(this.dataset.id)">' +
+    '<div class="mk-nimi">' + j.name + (j.alue ? ' ' + j.alue : '') + '</div>' + (merkit || osa ? '<span class="mk-pmerkit">' + osa + merkit + '</span>' : '') + '</div>';
+  return '<div class="' + merkintaLuokka(j) + '" title="' + otsikko + '" data-id="' + j.id + '" onclick="event.stopPropagation();openEdit(this.dataset.id)">' +
     '<div class="mk-nimi">' + j.name + '</div>' +
-    (pieni ? '' : '<div class="mk-tiedot">' + tiedot.join(' · ') + (puuttuu ? ' <span class="mk-puuttuu">!!!</span>' : '') + ' ' + betoniMerkki(j) + '</div>') +
+    (j.alue ? '<div class="mk-alue">' + j.alue + '</div>' : '') +
+    '<div class="mk-tiedot">' + (osa ? osa.replace('margin-left:3px', '') + ' ' : '') + tiedot.join(' · ') + ' ' + merkit + '</div>' +
     '</div>';
 }
 function stats(jj) {
@@ -777,10 +795,10 @@ function valuMerkinnaksi(v) {
   var m2 = v.m2 != null && v.m2 !== '' ? String(v.m2) : (v.m2Arvio || '');
   return {
     id: 'v:' + v._id, _valu: v, date: v.pvm || '',
-    name: siisti((v.tyomaa || 'Valu') + (v.valualue ? ' ' + v.valualue : '')),
+    name: siisti(v.tyomaa || 'Valu'), alue: siisti(v.valualue || ''),
     m2: siisti(m2), sub: subAvain(ah), subNimi: ah,
     status: valuTehty(v) ? 'done' : 'todo',
-    betoni: v.betoniTilattu ? 'kyllä' : (v.betoniEnnakko ? 'ennakko' : 'ei'), betoniInfo: betoniTilausInfo(v),
+    betoni: v.betoniTilattu ? 'kyllä' : (v.betoniEnnakko ? 'ennakko' : 'ei'), betoniInfo: typeof betoniTilausInfo === 'function' ? betoniTilausInfo(v) : '',
     method: v.valumenetelma || '', note: v.kalenteriHuom || '',
     alustava: !!(v.varaus && v.varaus.alustava) && !valuTehty(v)
   };
@@ -793,7 +811,23 @@ function merkinnat() {
     x.status = j.status === 'done' || (j.date && j.date < t) ? 'done' : 'todo';
     x.alustava = !!j.alustava && x.status !== 'done';
     return x;
-  }).concat(valut.map(valuMerkinnaksi));
+  }).concat(merkitseOsat(valut.map(valuMerkinnaksi)));
+}
+// Monipäiväinen valu: sama projekti ja valualue peräkkäisinä arkipäivinä → "1/2", "2/2"
+function merkitseOsat(lista) {
+  var ryhmat = {};
+  lista.forEach(function(j) { var v = j._valu; if (!v || !v.projektiId || !v.valualue || !j.date) return; var k = v.projektiId + '|' + String(v.valualue).trim().toLowerCase(); (ryhmat[k] = ryhmat[k] || []).push(j); });
+  Object.keys(ryhmat).forEach(function(k) {
+    var r = ryhmat[k].sort(function(a, b) { return a.date.localeCompare(b.date); }), sarja = [];
+    function sulje() { if (sarja.length > 1) sarja.forEach(function(j, i) { j.osa = (i + 1) + '/' + sarja.length; }); sarja = []; }
+    r.forEach(function(j) {
+      var ed = sarja[sarja.length - 1];
+      if (ed && (new Date(j.date + 'T12:00:00') - new Date(ed.date + 'T12:00:00')) / 86400000 > 3) sulje();
+      if (!ed || ed.date !== j.date) sarja.push(j);
+    });
+    sulje();
+  });
+  return lista;
 }
 
 // ── Valun lisäys ja muokkaus ───────────────────────────────────────────
@@ -903,8 +937,8 @@ function ahKopio(id) {
 function siirryPaivaan(pvm) {
   var jd = new Date(pvm + 'T12:00:00'), n = new Date(), dd = n.getDay(), ma = new Date(n);
   ma.setDate(n.getDate() + (dd === 0 ? -6 : 1 - dd)); ma.setHours(0, 0, 0, 0);
-  if (view === 'week') wOff = Math.floor(Math.floor((jd - ma) / (7 * 86400000)) / vkMaara());
-  else mOff = (jd.getFullYear() - n.getFullYear()) * 12 + jd.getMonth() - n.getMonth();
+  wOff = Math.floor(Math.floor((jd - ma) / (7 * 86400000)) / vkMaara());
+  mOff = (jd.getFullYear() - n.getFullYear()) * 12 + jd.getMonth() - n.getMonth();
 }
 function tallennaMerkinta(pvm) {
   var nimi = document.getElementById('vl-kohde').value.trim();
@@ -1631,6 +1665,7 @@ function poistaAsema(id) {
   }).catch(function(e) { alert('Poisto epäonnistui: ' + e.message); });
 }
 document.getElementById('tilausOverlay').addEventListener('click', function(e) { if (e.target === this) suljeTilaus(); });
+if (window.render && valut.length) window.render();
 // Projektit voivat latautua ennen tätä lohkoa
 if (projektit.length) window.kasitteleTilausParametri();
 </script>
