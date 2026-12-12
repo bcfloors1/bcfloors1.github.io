@@ -478,7 +478,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
         </tr>
       </tfoot>
     </table>
-    <button class="add-row-btn" onclick="addRow()">+ Lisää rivi</button><button class="sanelu-btn" onclick="avaaSanelu()">🎤 Sanelu</button><button class="add-row-btn vr-btn" onclick="avaaValuista()" title="Lisää rivit projektin valuista (päivä, tarjoushinta rakennetyypin mukaan, m²)">+ Valuista</button><button class="add-row-btn vr-btn" onclick="avaaLisarivit()" title="Kopioi edellisen mittakirjan lisärivit ilman määriä">+ Edellisen lisärivit</button>
+    <button class="add-row-btn" onclick="addRow()">+ Lisää rivi</button><button class="sanelu-btn" onclick="avaaSanelu()">🎤 Sanelu</button><button class="add-row-btn vr-btn" onclick="avaaValuista()" title="Lisää rivit projektin valuista (päivä, tarjoushinta rakennetyypin mukaan, m²)">+ Valuista</button><button class="add-row-btn vr-btn" onclick="avaaLisarivit()" title="Kopioi edellisen mittakirjan lisärivit ilman määriä">+ Edellisen lisärivit</button><button class="add-row-btn vr-btn" onclick="avaaYlitys()" title="Teoreettisen betonimenekin ylittävä määrä valuista: toteutunut − teoreettinen m³ × betonin m³-hinta ostolaskuilta + lisä-%">+ Ylimenevä betoni</button>
   </div>
 
   <!-- ALLEKIRJOITUKSET -->
@@ -676,6 +676,7 @@ document.addEventListener('DOMContentLoaded', function() {
           if (priceEl) priceEl.value = hintaKahdella(r.hinta);
           asetaSelite(rid, r.selite || '');
           if (r.valuId) document.getElementById('row_' + rid).dataset.valu = r.valuId;
+          if (r.lisa && r.lisa.ylitys) document.getElementById('row_' + rid).dataset.ylitys = JSON.stringify(r.lisa.ylitys);
           calcRow(rid);
         });
         if (rivitData.length === 0) { addRow(); addRow(); addRow(); addRow(); }
@@ -1074,6 +1075,7 @@ function keraaRivitData() {
         hinta:   (Math.round(ost * (1 + pr / 100) * 100) / 100).toFixed(2),
         lisa:    { ostohinta: ost, prosentti: pr, kuvaus: kuvaus, selite: selite }
       };
+      if (tr.dataset.ylitys) { try { rivi.lisa.ylitys = JSON.parse(tr.dataset.ylitys); } catch (e) {} }
     }
     if (tr.dataset.valu) rivi.valuId = tr.dataset.valu; // rivi tehty valusta (laskutuksen seuranta)
     rivit.push(rivi);
@@ -1404,6 +1406,7 @@ function keraaLuonnos() {
     });
     if (tr.dataset.valu) kentat['valu_' + rid] = tr.dataset.valu;
     if (tr.dataset.lisa) kentat['lisa_' + rid] = '1';
+    if (tr.dataset.ylitys) kentat['ylitys_' + rid] = tr.dataset.ylitys;
   });
   var sig1 = document.getElementById('sig1');
   var sig2 = document.getElementById('sig2');
@@ -1441,6 +1444,7 @@ function palautaLuonnos(l) {
   Object.keys(l.kentat).forEach(function(id){
     if (id.indexOf('valu_') === 0) { var tr = document.getElementById('row_' + id.slice(5)); if (tr) tr.dataset.valu = l.kentat[id]; return; }
     if (id.indexOf('lisa_') === 0) { var tr2 = document.getElementById('row_' + id.slice(5)); if (tr2) tr2.dataset.lisa = '1'; return; }
+    if (id.indexOf('ylitys_') === 0) { var tr3 = document.getElementById('row_' + id.slice(7)); if (tr3) tr3.dataset.ylitys = l.kentat[id]; return; }
     var el = document.getElementById(id);
     if (el) el.value = id.indexOf('price_') === 0 ? hintaKahdella(l.kentat[id]) : l.kentat[id];
   });
@@ -1983,6 +1987,167 @@ function avaaLisarivit() {
     vrPiirra();
   }).catch(function(e) { document.getElementById('vrLista').innerHTML = ''; document.getElementById('vrVirhe').textContent = 'Haku epäonnistui: ' + e.message; });
 }
+// ── Ylimenevä betoni: teoreettisen betonimenekin ylittävä määrä (prosenttirivi, esim. + 12 %) ──
+// Ylitys per valu = toteutunut m³ (kuormakirjat / pöytäkirja) − m² × paksuus × (1 + hukka %). Hukka vain, jos tarjous
+// sisältää hukan (Tekova: kustannuslaskelman hukka-%), muuten 0. m³-hinta Procountorin ostolaskuilta (betonirivit + m³-lisät,
+// esim. ympäristölisä) + pumppaus (kaikki pumppu- ja linjarivit jaettuna laskun betoni-m³:lle), painotettu keskiarvo; muokattavissa valuittain. Rivi = ostohinta Σ ylitys × €/m³ + tarjouksen %.
+function ylNum(v) { var n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : null; }
+function ylF(n, d) { return Number(n).toLocaleString('fi-FI', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function ylNimi(tunnus, alue) { return tunnus && alue && String(alue).indexOf(tunnus) >= 0 ? alue : [tunnus, alue].filter(Boolean).join(' '); }
+function ylTarjoushinta() {
+  return (tarjousHinnat || []).filter(function(h) { return normalisoiYksikko(h.yksikko) === '%' && /menek|ylitt/i.test(h.nimi || ''); })[0] || null;
+}
+function ylOnM3(y) { return /m³|m3|cubic/i.test(String(y || '')); }
+// Ostolaskuista €/m³: betonirivit (betoni / C30/37 …), saman laskun m³-lisät (ympäristölisä, talvilisä …) ja pumppaus
+// (pumppu-, pumppaus- ja linjarivit yksiköstä riippumatta – tunnit, siirrot, m³-maksut – jaettuna laskun betoni-m³:lle)
+function ylHinnatLaskuista(laskut) {
+  var l = [];
+  laskut.forEach(function(x) {
+    var m3 = (x.rivit || []).filter(function(r) { return ylOnM3(r.yksikko) && ylNum(r.maara); });
+    var bet = m3.filter(function(r) { return /betoni|C\s?\d{2}\/\d{2}/i.test(r.tuote || '') && !/pump|lisä|kuljet|siirto|odotus|linja/i.test(r.tuote || ''); });
+    var q = bet.reduce(function(a, r) { return a + ylNum(r.maara); }, 0);
+    if (!q) return;
+    var yks = function(r) { var v = ylNum(r.veroton), m = ylNum(r.maara); return v != null && m ? v / m : (ylNum(r.hinta) || 0); };
+    var betHinta = bet.reduce(function(a, r) { return a + yks(r) * ylNum(r.maara); }, 0) / q;
+    var lisat = m3.filter(function(r) { return bet.indexOf(r) < 0 && /lisä/i.test(r.tuote || '') && !/pump|linja/i.test(r.tuote || ''); });
+    var lisaHinta = lisat.reduce(function(a, r) { return a + yks(r); }, 0);
+    var pumppu = (x.rivit || []).filter(function(r) { return /pump|linja/i.test(r.tuote || ''); });
+    var pumppuHinta = pumppu.reduce(function(a, r) { var v = ylNum(r.veroton); return a + (v != null ? v : (ylNum(r.hinta) || 0) * (ylNum(r.maara) || 0)); }, 0) / q;
+    l.push({ pvm: x.pvm || '', toimittaja: x.toimittaja || '', laskunro: x.laskunro || '', m3: q, betoni: betHinta, lisat: lisaHinta, pumppu: pumppuHinta, hinta: betHinta + lisaHinta + pumppuHinta, lisaNimet: lisat.map(function(r) { return r.tuote; }) });
+  });
+  return l;
+}
+function avaaYlitys() {
+  var pid = vrProjekti();
+  if (!pid) { naytaIlmoitus('Valitse ensin projekti', 'err'); return; }
+  vrTila = { tyyppi: 'ylitys', rivit: [], hukka: 0, hinnat: [], th: ylTarjoushinta() };
+  vrAvaa('Ylimenevä betoni', 'Teoreettisen betonimenekin ylittävä määrä valuittain: toteutunut betoni (kuormakirjat) − m² × paksuus' +
+    '. m³-hinta (betoni, m³-lisät ja pumppaus) on Procountorin ostolaskuilta, ja sitä voi muuttaa valuittain. Valituista valuista tulee yksi rivi: ostohinta + tarjouksen lisäprosentti.');
+  var omat = {};
+  document.querySelectorAll('#tableBody tr').forEach(function(tr) { if (tr.dataset.ylitys) try { JSON.parse(tr.dataset.ylitys).forEach(function(y) { omat[y.valuId] = true; }); } catch (e) {} });
+  var turva = function(p) { return p.catch(function(e) { console.warn('Ylitys:', e.message); return null; }); };
+  Promise.all([
+    fbDb2.collection('valut').where('projektiId', '==', pid).get(),
+    vrHaeMittakirjat(pid),
+    fbDb2.collection('projects').doc(pid).get(),
+    turva(fbDb2.collection('asetukset').doc('procountor').get()),
+    turva(fbDb2.collection('procountorOstolaskut').where('projektiIdt', 'array-contains', pid).get())
+  ]).then(function(r) {
+    var proj = r[2].exists ? r[2].data() : {};
+    var ymp = (r[3] && r[3].exists && r[3].data().ymparisto) || 'testi';
+    var laskut = [];
+    if (r[4]) r[4].forEach(function(d) { var x = d.data(); if ((x.ymparisto || 'testi') === ymp) laskut.push(x); });
+    vrTila.hinnat = ylHinnatLaskuista(laskut);
+    vrTila.ymparisto = ymp;
+    var qSum = vrTila.hinnat.reduce(function(a, h) { return a + h.m3; }, 0);
+    vrTila.oletusHinta = qSum ? Math.round(vrTila.hinnat.reduce(function(a, h) { return a + h.hinta * h.m3; }, 0) / qSum * 100) / 100 : null;
+    // Hukka vain Tekovalle (tarjous sisältää tavanomaisen hukan): kustannuslaskelman yleisin hukka-%
+    if (/tekova/i.test(proj.tilaaja || '')) {
+      var lask = {}; ((proj.budjetti || {}).rakennetyypit || []).forEach(function(t) { if (t.mukana !== false && t.hukkaPros != null) lask[t.hukkaPros] = (lask[t.hukkaPros] || 0) + 1; });
+      var paras = Object.keys(lask).sort(function(a, b) { return lask[b] - lask[a]; })[0];
+      vrTila.hukka = paras != null ? Number(paras) : 3;
+      vrTila.hukkaPeruste = paras != null ? 'Tekova: tarjous sisältää tavanomaisen hukan (kustannuslaskelma ' + ylF(vrTila.hukka, 0) + ' %)' : 'Tekova: tarjous sisältää tavanomaisen hukan (oletus 3 %, kustannuslaskelmaa ei luettu)';
+    } else { vrTila.hukka = 0; vrTila.hukkaPeruste = 'Ei hukkaa: ylitys lasketaan teoreettisesta menekistä'; }
+    var laskutettu = {};
+    r[1].forEach(function(mk) { (mk.rivit || []).forEach(function(x) { ((x.lisa && x.lisa.ylitys) || []).forEach(function(y) { if (!laskutettu[y.valuId]) laskutettu[y.valuId] = mk; }); }); });
+    var rtPaksuus = {}; (proj.rakennetyypit || []).forEach(function(t) { if (t.tunnus) rtPaksuus[t.tunnus] = t.paksuus; });
+    var tanaan = new Date(); var tIso = tanaan.getFullYear() + '-' + ('0' + (tanaan.getMonth() + 1)).slice(-2) + '-' + ('0' + tanaan.getDate()).slice(-2);
+    var valut = [];
+    r[0].forEach(function(d) { var v = d.data(); v._id = d.id; if (v.pvm && v.pvm <= tIso && !omat[v._id]) valut.push(v); });
+    valut.sort(function(a, b) { return b.pvm.localeCompare(a.pvm); });
+    vrTila.rivit = valut.slice(0, 40).map(function(v) {
+      var rt = v.rakennetyyppi || {};
+      var paks = ylNum(rt.paksuus) || ylNum(rtPaksuus[rt.tunnus]);
+      var tot = ylNum((v.kuormakirjaYhteenveto || {}).toteutunutM3) || ylNum((v.poytakirja || {}).totBetoniM3);
+      return { v: v, mk: laskutettu[v._id] || null, m2: ylNum(v.m2), paksuus: paks, toteutunut: tot, hinta: vrTila.oletusHinta, mukana: false };
+    });
+    ylLaske(true);
+    ylPiirra();
+  }).catch(function(e) { document.getElementById('vrLista').innerHTML = ''; document.getElementById('vrVirhe').textContent = 'Haku epäonnistui: ' + e.message; });
+}
+function ylLaske(alku) {
+  vrTila.rivit.forEach(function(x) {
+    x.puuttuu = !x.m2 ? 'm² puuttuu' : !x.paksuus ? 'paksuus puuttuu (rakennetyyppi)' : !x.toteutunut ? 'toteutunut betoni puuttuu (kuormakirjat)' : '';
+    x.teor = x.puuttuu ? null : x.m2 * x.paksuus / 1000 * (1 + vrTila.hukka / 100);
+    x.ylitys = x.puuttuu ? null : Math.round((x.toteutunut - x.teor) * 100) / 100;
+    if (alku) x.mukana = !x.puuttuu && !x.mk && x.ylitys > 0.05 && x.hinta != null;
+    if (x.puuttuu || x.ylitys <= 0) x.mukana = false;
+  });
+}
+function ylPiirra() {
+  var t = vrTila, h = '';
+  h += '<div class="vr-meta" style="margin-bottom:8px">' + saneluEsc(t.hukkaPeruste || '') + ' · Hukka <input type="number" id="ylHukka" step="0.5" min="0" style="width:60px" value="' + t.hukka + '"> %</div>';
+  h += '<div class="vr-meta" style="margin-bottom:8px">' + (t.hinnat.length
+    ? 'm³-hinta ostolaskuilta (' + saneluEsc(t.ymparisto) + '): ' + t.hinnat.map(function(x) { return saneluEsc((x.toimittaja || '') + ' ' + (x.laskunro ? 'lasku ' + x.laskunro + ' ' : '') + (x.pvm ? vrFi(x.pvm) + ' ' : '') + ylF(x.betoni, 2) + (x.lisat ? ' + lisät ' + ylF(x.lisat, 2) : '') + (x.pumppu ? ' + pumppaus ' + ylF(x.pumppu, 2) : '') + ' = ' + ylF(x.hinta, 2) + ' €/m³'); }).join(' · ') + (t.oletusHinta != null ? ' → keskiarvo <b>' + ylF(t.oletusHinta, 2) + ' €/m³</b>' : '')
+    : '<span class="vr-varoitus">Projektin ostolaskuilta ei löytynyt betonin m³-hintaa – kirjoita hinta valuille.</span>') + '</div>';
+  if (!t.th) h += '<div class="vr-meta vr-varoitus" style="margin-bottom:8px">Tarjoushinnoissa ei ole teoreettisen menekin ylityksen %-riviä – rivi tehdään käsin kirjoitetulla kuvauksella ja 12 %:lla.</div>';
+  if (!t.rivit.length) h += '<div class="sanelu-tila">Projektilla ei ole tehtyjä valuja.</div>';
+  t.rivit.forEach(function(x, i) {
+    var v = x.v, rt = v.rakennetyyppi || {};
+    h += '<label class="vr-rivi' + (x.mk || x.puuttuu ? ' laskutettu' : '') + '"><input type="checkbox" data-vr="' + i + '"' + (x.mukana ? ' checked' : '') + (x.puuttuu || x.ylitys <= 0 ? ' disabled' : '') + '><div>' +
+      '<b>' + vrFi(v.pvm) + '</b> · ' + saneluEsc(ylNimi(rt.tunnus, v.valualue) || 'valu') +
+      '<div class="vr-meta">' + (x.puuttuu ? '<span class="vr-varoitus">' + saneluEsc(x.puuttuu) + '</span>'
+        : ylF(x.m2, 0) + ' m² × ' + ylF(x.paksuus, 0) + ' mm' + (t.hukka ? ' + ' + ylF(t.hukka, 1) + ' %' : '') + ' = ' + ylF(x.teor, 1) + ' m³ · toteutunut ' + ylF(x.toteutunut, 1) + ' m³ · <b>ylitys ' + ylF(x.ylitys, 2) + ' m³</b>') + '</div>' +
+      (!x.puuttuu && x.ylitys > 0 ? '<div class="vr-meta">€/m³ <input type="number" step="0.01" data-ylh="' + i + '" style="width:80px" value="' + (x.hinta != null ? x.hinta.toFixed(2) : '') + '"> = ' + (x.hinta != null ? ylF(x.ylitys * x.hinta, 2) + ' €' : '–') + '</div>' : '') +
+      (x.mk ? '<div class="vr-meta">Jo laskutettu mittakirjassa ' + saneluEsc(x.mk.pvm || '') + '</div>' : '') +
+      '</div></label>';
+  });
+  h += '<div id="ylYhteenveto" class="vr-meta" style="margin-top:10px;font-weight:600"></div>';
+  document.getElementById('vrLista').innerHTML = h;
+  vrPaivitaNappi();
+}
+function ylYhteenveto() {
+  var t = vrTila, el = document.getElementById('ylYhteenveto');
+  if (!el) return;
+  var val = t.rivit.filter(function(x) { return x.mukana; });
+  var m3 = val.reduce(function(a, x) { return a + x.ylitys; }, 0), ost = val.reduce(function(a, x) { return a + x.ylitys * (x.hinta || 0); }, 0);
+  var pros = t.th ? Number(t.th.hinta) : 12;
+  el.textContent = val.length ? 'Ylitys yhteensä ' + ylF(m3, 2) + ' m³ · ostohinta ' + ylF(ost, 2) + ' € + ' + ylF(pros, 0) + ' % = ' + ylF(ost * (1 + pros / 100), 2) + ' €' : '';
+  var puuttuuHinta = val.some(function(x) { return x.hinta == null; });
+  var b = document.getElementById('vrLisaaBtn'); if (puuttuuHinta) b.disabled = true;
+}
+document.addEventListener('input', function(e) {
+  if (!vrTila || vrTila.tyyppi !== 'ylitys') return;
+  var el = e.target;
+  if (el.id === 'ylHukka') { var hk = ylNum(el.value); vrTila.hukka = hk == null ? 0 : hk; ylLaske(false); var pos = el.selectionStart; ylPiirra(); var u = document.getElementById('ylHukka'); u.focus(); try { u.setSelectionRange(pos, pos); } catch (e2) {} return; }
+  if (el.dataset && el.dataset.ylh != null) {
+    var x = vrTila.rivit[+el.dataset.ylh]; if (!x) return;
+    x.hinta = ylNum(el.value);
+    var meta = el.parentNode; var tn = meta.lastChild; if (tn && tn.nodeType === 3) tn.textContent = ' = ' + (x.hinta != null ? ylF(x.ylitys * x.hinta, 2) + ' €' : '–');
+    vrPaivitaNappi();
+  }
+});
+function ylLisaa() {
+  var t = vrTila, val = t.rivit.filter(function(x) { return x.mukana; });
+  if (!val.length) return;
+  var ost = Math.round(val.reduce(function(a, x) { return a + x.ylitys * x.hinta; }, 0) * 100) / 100;
+  var id = saneluVapaaRivi(), tr = document.getElementById('row_' + id);
+  var pvmEl = document.getElementById('pvm');
+  vrAsetaPvm(id, pvmEl ? (pvmEl.getAttribute('data-fi') || vrFi(pvmEl.value)) : '');
+  if (t.th) {
+    asetaKuvaus(id, saneluHintaTeksti(t.th));
+    var desc = document.getElementById('desc_' + id);
+    if (desc && desc.tagName === 'SELECT' && desc.value && desc.value !== '__muu__') valitseHinta(id, desc);
+  } else {
+    asetaKuvaus(id, 'Teoreettisen betonimenekin ylittävä määrä, yleiskustannuslisä');
+    saneluTulostusTeksti(id);
+  }
+  if (!document.getElementById('desc_' + id) || document.getElementById('desc_' + id).tagName !== 'SELECT') {
+    asetaYksikko(document.getElementById('unit_' + id), '%');
+    var pr = document.getElementById('price_' + id); if (pr) pr.value = (t.th ? Number(t.th.hinta) : 12).toFixed(2);
+  }
+  var q = document.getElementById('qty_' + id); if (q) q.value = ost.toFixed(2);
+  asetaSelite(id, val.slice().reverse().map(function(x) {
+    var rt = x.v.rakennetyyppi || {};
+    return vrFi(x.v.pvm).replace(/\.\d{4}$/, '.') + ' ' + (ylNimi(rt.tunnus, x.v.valualue) || 'valu') + ': toteutunut ' + ylF(x.toteutunut, 1) + ' m³, teoreettinen ' + ylF(x.teor, 1) + ' m³' + (t.hukka ? ' (sis. hukka ' + ylF(t.hukka, 1) + ' %)' : '') + ', ylitys ' + ylF(x.ylitys, 2) + ' m³ × ' + ylF(x.hinta, 2) + ' €/m³';
+  }).join('\n'));
+  if (tr) tr.dataset.ylitys = JSON.stringify(val.map(function(x) { return { valuId: x.v._id, pvm: x.v.pvm, ylitys: x.ylitys, hinta: x.hinta, toteutunut: x.toteutunut, teoreettinen: Math.round(x.teor * 100) / 100, hukka: t.hukka }; }));
+  calcRow(id);
+  markEmptyRows(); updateTotal();
+  if (typeof autotallennaLuonnos === 'function') autotallennaLuonnos();
+  suljeVr();
+  naytaIlmoitus('✓ Ylimenevä betoni lisätty: ' + val.length + (val.length === 1 ? ' valu' : ' valua'), 'ok');
+}
 function vrPiirra() {
   var h = '';
   if (!vrTila.rivit.length) h = '<div class="sanelu-tila">' + (vrTila.tyyppi === 'valut' ? 'Projektilla ei ole valuja, joita ei olisi jo tässä mittakirjassa.' : 'Edellisessä mittakirjassa ei ollut lisärivejä.') + '</div>';
@@ -2009,7 +2174,8 @@ document.addEventListener('change', function(e) {
 });
 function vrPaivitaNappi() {
   var n = vrTila.rivit.filter(function(x) { return x.mukana; }).length, b = document.getElementById('vrLisaaBtn');
-  b.textContent = n === 1 ? 'Lisää 1 rivi' : 'Lisää ' + n + ' riviä'; b.disabled = !n;
+  b.textContent = vrTila.tyyppi === 'ylitys' ? 'Lisää rivi (' + n + (n === 1 ? ' valu)' : ' valua)') : (n === 1 ? 'Lisää 1 rivi' : 'Lisää ' + n + ' riviä'); b.disabled = !n;
+  if (vrTila.tyyppi === 'ylitys') ylYhteenveto();
 }
 function vrAsetaPvm(id, fi) {
   var el = document.getElementById('date_' + id), m = String(fi || '').match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
@@ -2018,6 +2184,7 @@ function vrAsetaPvm(id, fi) {
   el.setAttribute('data-fi', ('0' + m[1]).slice(-2) + '.' + ('0' + m[2]).slice(-2) + '.' + m[3]);
 }
 function vrLisaa() {
+  if (vrTila.tyyppi === 'ylitys') { ylLisaa(); return; }
   var valitut = vrTila.rivit.filter(function(x) { return x.mukana; });
   valitut.forEach(function(x) {
     var id = saneluVapaaRivi(), tr = document.getElementById('row_' + id);
