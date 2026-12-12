@@ -1394,11 +1394,21 @@ function btKuituTeksti(pk, rt, p) {
   var lt = (p.lisatiedot || []).filter(function(x) { return /kuitu/i.test(x.nimi || ''); })[0];
   return lt ? String(lt.arvo || '') : '';
 }
+// Vertailuavain: pienet kirjaimet, ilman väliviivoja, välilyöntejä ja yhtiömuotoa ("Mäki-Rekolan Betoni Oy" → "mäkirekolanbetoni")
+function btAvain(t) { return String(t || '').toLowerCase().replace(/\b(oy|oyj|ab|ltd)\b/g, '').replace(/[^a-zåäö0-9]/g, ''); }
 function btAsemaOletus(p, ol) {
   if (ol && ol.asemaId && betoniasemat.some(function(a) { return a.id === ol.asemaId; })) return ol.asemaId;
-  var t = String(p.toimittaja || '').toLowerCase().split(/\s+/)[0];
-  var a = t ? betoniasemat.filter(function(x) { return String(x.nimi || '').toLowerCase().indexOf(t) >= 0; })[0] : null;
-  return a ? a.id : '';
+  // Toimittajan ensimmäinen sana (≥ 4 merkkiä avaimena, esim. "mäkirekola", "schwenk", "luja") löytyy aseman nimestä
+  var sana = btAvain(String(p.toimittaja || '').split(/\s+/)[0]).slice(0, 8);
+  if (sana.length < 4) return '';
+  var osumat = betoniasemat.filter(function(x) { return btAvain(x.nimi).indexOf(sana) >= 0; });
+  if (osumat.length > 1 && p.betoniYhteys) {
+    var yh = btAvain(String(p.betoniYhteys).split(/[,;]/)[0]);
+    var y = osumat.filter(function(x) { return x.yhteyshenkilo && yh.indexOf(btAvain(x.yhteyshenkilo)) >= 0; })[0];
+    if (y) return y.id;
+  }
+  bt && (bt.asemaUseita = osumat.length > 1);
+  return osumat.length ? osumat[0].id : '';
 }
 
 function avaaTilaus(valuId) {
@@ -1426,7 +1436,9 @@ function avaaTilaus(valuId) {
   if (!kok) varo.push('Määrää ei voitu laskea (valulta puuttuu ' + (!m2 ? 'm²' : 'rakennetyypin paksuus') + ') – kirjoita määrä.');
   if (!p.tarjousnro) varo.push('Projektilla ei ole tarjousnumeroa – kustannuspaikka puuttuu viestistä.');
   document.getElementById('bt-varoitus').innerHTML = varo.map(function(x) { return '<div class="bt-varoitus">' + esc(x) + '</div>'; }).join('');
+  bt.asemaUseita = false;
   window.paivitaAsemaValikko(btAsemaOletus(p, ol));
+  if (bt.asemaUseita) document.getElementById('bt-varoitus').insertAdjacentHTML('beforeend', '<div class="bt-varoitus">Toimittajalla on rekisterissä useita asemia tai alueita – tarkista asema.</div>');
   document.getElementById('bt-tmnro').value = ol.tyomaanro || p.toimittajaTyomaanro || (p.toimittajaTyomaanumerot || [])[0] || '';
   document.getElementById('bt-betoni').value = ol.betoni || btBetoniTeksti(pk, rt);
   document.getElementById('bt-kuitu').value = ol.kuitu != null && ol.kuitu !== '' ? ol.kuitu : btKuituTeksti(pk, rt, p);
@@ -1561,7 +1573,7 @@ function btViesti() {
   if (yh || puh) r.push('Yhteyshenkilö työmaalla: ' + [yh, puh ? 'puh. ' + puh : ''].filter(Boolean).join(', '));
   r.push('Laskutus: BC Floors Oy' + (p.tarjousnro ? ', viite: kustannuspaikka ' + p.tarjousnro : ''));
   r.push('Lisätiedot: ' + (document.getElementById('bt-lisa').value.trim() || '–'));
-  return r.join('\n');
+  return r.join('\n').replace(/\n{3,}/g, '\n\n');
 }
 function btPaivitaViesti() {
   if (!bt || !btValu) return;
