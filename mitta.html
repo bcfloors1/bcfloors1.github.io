@@ -2009,6 +2009,7 @@ function ylOnM3(y) { return /m³|m3|cubic/i.test(String(y || '')); }
 function ylHinnatLaskuista(laskut) {
   var l = [];
   laskut.forEach(function(x) {
+    if (/INVALIDATED|DELETED/i.test(String(x.tila || ''))) return; // mitätöity ostolasku ei ole hinta
     var m3 = (x.rivit || []).filter(function(r) { return ylOnM3(r.yksikko) && ylNum(r.maara); });
     var bet = m3.filter(function(r) { return /betoni|C\s?\d{2}\/\d{2}/i.test(r.tuote || '') && !/pump|lisä|kuljet|siirto|odotus|linja/i.test(r.tuote || ''); });
     var q = bet.reduce(function(a, r) { return a + ylNum(r.maara); }, 0);
