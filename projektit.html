@@ -293,6 +293,13 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .bu-palkki b{position:absolute;top:-3px;bottom:-3px;width:2px;background:#0f172a;opacity:.55;}
 .bu-huom{font-size:11.5px;color:#64748b;padding:8px 2px 0;line-height:1.5;}
 .bu-varoitus{font-size:12px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;margin-bottom:10px;}
+.lt-lista{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px;}
+.lt-rivi{font-size:13px;line-height:1.4;padding:8px 10px;border-radius:8px;border:1px solid #e5e7eb;background:#fff;}
+.lt-rivi.lt-varoitus{border-color:#fca5a5;background:#fef2f2;}
+.lt-rivi.lt-info{border-color:#bfdbfe;background:#eff6ff;}
+.lt-rivi b{font-weight:600;}
+.lt-yht{font-size:12px;color:#475569;margin:2px 0 8px;}
+.pk-chip-laskut{background:#fee2e2;color:#b91c1c;border-color:#fca5a5;cursor:pointer;}
 .pk-budjetti details{margin-top:10px;}
 .pk-budjetti summary{cursor:pointer;font-size:12px;font-weight:700;color:#34485c;padding:6px 0;}
 .bu-rt{font-size:12.5px;color:#334155;padding:6px 0;border-top:1px solid #eef2f6;}
@@ -1690,6 +1697,8 @@ function korttiHtml(id, p) {
   h += '<span class="pk-chip" data-chip="dok" data-act="avaaTab" data-id="' + id + '" data-tab="dok" hidden></span>';
   h += '<span class="pk-chip pk-chip-wait" data-chip="wait" data-act="avaaTab" data-id="' + id + '" data-tab="mk" hidden>Odottaa allekirjoitusta</span>';
   h += '<span class="pk-chip pk-chip-draft" data-chip="draft" data-act="avaaTab" data-id="' + id + '" data-tab="mk" hidden>Luonnos</span>';
+  var ltv = p.laskutarkistus && p.laskutarkistus.varoituksia;
+  if (ltv && onBudjetti(p)) h += '<span class="pk-chip pk-chip-laskut" data-act="avaaTab" data-id="' + id + '" data-tab="budj" title="Ostolaskujen tarkistuksessa poikkeamia – katso Budjetti-välilehti">⚠️ Laskut ' + ltv + '</span>';
   h += '</div>';
 
   // Päätoiminnot
@@ -1831,6 +1840,38 @@ function lueBudjetti(id, nappi) {
     if (nappi) { nappi.disabled = false; nappi.textContent = 'Lue kustannuslaskelma'; }
   });
 }
+// Ostolaskujen tarkistus budjettivälilehdellä (palvelin: budjettiTilanne.laskutarkistus)
+function budjLaskutHtml(t) {
+  var lt = t && t.laskutarkistus;
+  if (!lt) return '';
+  if (lt.virhe) return '<div class="pk-sec-head"><h3>Laskujen tarkistus</h3></div><div class="pk-list"><div class="pk-tyhja" style="color:#dc2626">Tarkistus epäonnistui: ' + esc(lt.virhe) + '</div></div>';
+  var h = '<div class="pk-sec-head"><h3>Laskujen tarkistus' + (lt.varoituksia ? ' – ⚠️ ' + lt.varoituksia : '') + '</h3></div>';
+  var yht = [];
+  (lt.betoni || []).forEach(function(b) { if (b.laskuja || b.toimitettuM3) yht.push(esc(b.toimittaja) + ': ' + (b.laskuja ? 'laskutettu ' + buLuku(b.laskutettuM3, 1) + ' m³' : 'ei laskuja') + ', kuormakirjoissa ' + buLuku(b.toimitettuM3, 1) + ' m³' + (b.laskuttamatta ? ' (+ ' + buLuku(b.laskuttamatta.betoniM3, 1) + ' m³ laskuttamatta)' : '')); });
+  (lt.alihankinta || []).forEach(function(a) { if (a.laskuja || a.valuM2) yht.push(esc(a.alihankkija) + ': ' + (a.laskuja ? 'laskutettu ' + buLuku(a.laskutettuM2, 0) + ' m²' : 'ei laskuja') + ', valuja ' + buLuku(a.valuM2, 0) + ' m²' + (a.keskiM2 ? ' · ' + String(a.keskiM2).replace('.', ',') + ' €/m²' : '') + (a.laskuttamatta ? ' (+ ' + buLuku(a.laskuttamatta.m2, 0) + ' m² laskuttamatta)' : '')); });
+  if (yht.length) h += '<div class="lt-yht">' + yht.join('<br>') + '</div>';
+  var p = lt.poikkeamat || [];
+  if (p.length) {
+    h += '<div class="lt-lista">';
+    p.slice().sort(function(a, b) { return (a.taso === 'varoitus' ? 0 : 1) - (b.taso === 'varoitus' ? 0 : 1); }).forEach(function(x) {
+      h += '<div class="lt-rivi ' + (x.taso === 'varoitus' ? 'lt-varoitus' : 'lt-info') + '">' + (x.taso === 'varoitus' ? '⚠️ ' : 'ℹ️ ') + '<b>' + esc(x.toimittaja || '') + ':</b> ' + esc(x.teksti) + '</div>';
+    });
+    h += '</div>';
+  } else if (yht.length) h += '<div class="lt-yht">✓ Ei poikkeamia.</div>';
+  (lt.huomiot || []).forEach(function(x) { h += '<div class="bu-huom">ℹ️ ' + esc(x) + '</div>'; });
+  var kp = lt.kustannuspaikattomat || [];
+  if (kp.length) {
+    h += '<div class="lt-lista">';
+    kp.forEach(function(l) {
+      h += '<div class="lt-rivi lt-info">🏷️ <b>Kustannuspaikka puuttuu:</b> ' + esc(l.toimittaja) + ' lasku ' + esc(l.laskunro || '') + ' (' + fiPvm(l.pvm) + ', ' + buEuro(l.veroton) + ' alv 0) – ' + esc(l.ehdotus ? l.ehdotus.varmuus : 'mahdollinen') + ' tälle projektille' + (l.ehdotus && l.ehdotus.perusteet ? ': ' + esc(l.ehdotus.perusteet.join('; ')) : '') + '. Lisää kustannuspaikka ' + esc(t.tarjousnro || '') + ' Procountorissa.</div>';
+    });
+    h += '</div>';
+  }
+  if (!yht.length && !p.length && !kp.length) return '';
+  h += '<div class="bu-huom">Tarkistus vertaa betonitoimittajien ja alihankkijoiden ostolaskuja kuormakirjoihin ja valuihin. Se päivittyy, kun avaat välilehden, ja yöllä Procountor-haun jälkeen (projektikortin ⚠️-merkki).</div>';
+  return h;
+}
+
 function piirraBudjetti(id) {
   var el = document.getElementById('budj-' + id);
   if (!el) return;
@@ -1845,7 +1886,7 @@ function piirraBudjetti(id) {
   var b = t.budjetti, v = t.vertailu || {}, e = t.eteneminen || {}, m = t.myynti || {};
   if (!b) {
     el.innerHTML = '<div class="pk-sec-head"><h3>Budjetti</h3>' + lueNappi() + '</div>' +
-      '<div class="pk-list"><div class="pk-tyhja">Projektille ei ole vielä luettu kustannuslaskelmaa. Laskelma haetaan SharePointista kansiosta <b>Tarjoukset / Kustannuslaskelmat &lt;vuosi&gt;</b>: tiedosto, jonka nimi alkaa tarjousnumerolla ' + esc(t.tarjousnro || '') + '.</div></div>';
+      '<div class="pk-list"><div class="pk-tyhja">Projektille ei ole vielä luettu kustannuslaskelmaa. Laskelma haetaan SharePointista kansiosta <b>Tarjoukset / Kustannuslaskelmat &lt;vuosi&gt;</b>: tiedosto, jonka nimi alkaa tarjousnumerolla ' + esc(t.tarjousnro || '') + '.</div></div>' + budjLaskutHtml(t);
     return;
   }
   var myynti = (m.allekirjoitettu || 0) + (m.lahetetty || 0);
@@ -1885,6 +1926,7 @@ function piirraBudjetti(id) {
   var lahde = b.lahde || {};
   h += '<div class="bu-huom">Lähde: ' + (lahde.webUrl ? '<a href="' + esc(lahde.webUrl) + '" target="_blank" rel="noopener">' + esc(lahde.nimi || 'kustannuslaskelma') + '</a>' : esc(lahde.nimi || '')) +
     (lahde.muokattu ? ' · muokattu ' + fiPvm(lahde.muokattu) : '') + (b.luettu ? ' · luettu ' + fiPvm(b.luettu) : '') + '</div>';
+  h += budjLaskutHtml(t);
   el.innerHTML = h;
 }
 
