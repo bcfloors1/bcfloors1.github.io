@@ -300,6 +300,13 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .lt-rivi b{font-weight:600;}
 .lt-yht{font-size:12px;color:#475569;margin:2px 0 8px;}
 .pk-chip-laskut{background:#fee2e2;color:#b91c1c;border-color:#fca5a5;cursor:pointer;}
+.pk-chip-lisat{background:#ffedd5;color:#c2410c;border-color:#fdba74;cursor:pointer;}
+.lm-taulu td.lm-tila{white-space:nowrap;font-size:12px;}
+@media (max-width:560px){.lm-taulu td.lm-tila{white-space:normal;}}
+.lm-tila-laskuttamatta{color:#c2410c;font-weight:600;}
+.lm-tila-luonnos{color:#64748b;}
+.lm-tila-lahetetty{color:#1d4ed8;}
+.lm-tila-allekirjoitettu{color:#15803d;font-weight:600;}
 .pk-budjetti details{margin-top:10px;}
 .pk-budjetti summary{cursor:pointer;font-size:12px;font-weight:700;color:#34485c;padding:6px 0;}
 .bu-rt{font-size:12.5px;color:#334155;padding:6px 0;border-top:1px solid #eef2f6;}
@@ -1699,6 +1706,9 @@ function korttiHtml(id, p) {
   h += '<span class="pk-chip pk-chip-draft" data-chip="draft" data-act="avaaTab" data-id="' + id + '" data-tab="mk" hidden>Luonnos</span>';
   var ltv = p.laskutarkistus && p.laskutarkistus.varoituksia;
   if (ltv && onBudjetti(p)) h += '<span class="pk-chip pk-chip-laskut" data-act="avaaTab" data-id="' + id + '" data-tab="budj" title="Ostolaskujen tarkistuksessa poikkeamia – katso Budjetti-välilehti">⚠️ Laskut ' + ltv + '</span>';
+  // Edelleen laskutettavat lisämateriaalit (LISÄ-viite ostolaskulla), joita ei ole vielä millään mittakirjalla
+  var lmAvoimet = (p.lisat && Array.isArray(p.lisat.avoimet)) ? p.lisat.avoimet : [];
+  if (onBudjetti(p)) h += '<span class="pk-chip pk-chip-lisat" data-chip="lisat" data-act="avaaTab" data-id="' + id + '" data-tab="budj" data-avoimet="' + esc(JSON.stringify(lmAvoimet)) + '" title="Edelleen laskutettavia lisämateriaaleja (ostohinta alv 0), joita ei ole vielä mittakirjalla – lisää mittakirjaan napista + Lisämateriaalit"' + (lmAvoimet.length ? '' : ' hidden') + '>🧾 Lisät ' + buEuro(lmAvoimet.reduce(function(a, x) { return a + (Number(x.v) || 0); }, 0)) + '</span>';
   h += '</div>';
 
   // Päätoiminnot
@@ -1872,6 +1882,36 @@ function budjLaskutHtml(t) {
   return h;
 }
 
+// Edelleen laskutettavat lisämateriaalit (palvelin: budjettiTilanne.lisamateriaalit)
+var LM_TILAT = { laskuttamatta: 'Laskuttamatta', luonnos: 'Mittakirjalla luonnoksena', lahetetty: 'Mittakirja lähetetty', allekirjoitettu: 'Mittakirja ✓' };
+function budjLisatHtml(t) {
+  var l = t && t.lisamateriaalit;
+  if (!l) return '';
+  if (l.virhe) return '<div class="pk-sec-head"><h3>Lisämateriaalit</h3></div><div class="pk-list"><div class="pk-tyhja" style="color:#dc2626">Haku epäonnistui: ' + esc(l.virhe) + '</div></div>';
+  var rivit = l.rivit || [];
+  var h = '<div class="pk-sec-head"><h3>Lisämateriaalit' + (l.laskuttamattaKpl ? ' – laskuttamatta ' + buEuro(l.laskuttamatta) : '') + '</h3></div>';
+  if (!rivit.length) {
+    return h + '<div class="pk-list"><div class="pk-tyhja">Ei edelleen laskutettavia ostoja. Kun tilaat asiakkaalta laskutettavaa materiaalia, anna toimittajalle viite <b>' + esc((t.tarjousnro || 'tarjousnro') + ' LISÄ') + '</b> – rivit tulevat tähän ostolaskulta ja mittakirjaan napista + Lisämateriaalit.</div></div>';
+  }
+  h += '<div class="pk-list"><table class="bu-taulu lm-taulu"><thead><tr><th>Osto</th><th>Alv 0</th><th>Tila</th></tr></thead><tbody>';
+  rivit.forEach(function(r) {
+    var tila = LM_TILAT[r.tila] || r.tila;
+    if (r.tila === 'allekirjoitettu' && r.mkPvm) tila = 'Mittakirja ✓ ' + fiPvm(r.mkPvm);
+    h += '<tr><td>' + esc(r.tuote || 'rivi') + (r.maara != null ? ' · ' + buLuku(r.maara, 2) + ' ' + esc(r.yksikko || '') : '') +
+      '<div class="bu-huom" style="margin:2px 0 0">' + esc((r.toimittaja || '') + ' · ' + fiPvm(r.pvm) + (r.laskunro ? ' · lasku ' + r.laskunro : '')) + (r.osuus ? ' · projektin osuus ' + buLuku(r.osuus) + ' %' : '') + '</div></td>' +
+      '<td>' + buEuro(r.veroton) + '</td><td class="lm-tila lm-tila-' + esc(r.tila) + '">' + esc(tila) + '</td></tr>';
+  });
+  h += '</tbody></table></div>';
+  var yht = [];
+  if (l.laskuttamatta) yht.push('<b>Laskuttamatta ' + buEuro(l.laskuttamatta) + '</b>');
+  if (l.luonnoksena) yht.push('mittakirjalla luonnoksena ' + buEuro(l.luonnoksena));
+  if (l.lahetetty) yht.push('lähetetty ' + buEuro(l.lahetetty));
+  if (l.allekirjoitettu) yht.push('allekirjoitetuilla mittakirjoilla ' + buEuro(l.allekirjoitettu));
+  h += '<div class="lt-yht">' + yht.join(' · ') + '</div>';
+  h += '<div class="bu-huom">Lisämateriaalit = ostolaskun rivit, joiden viitteessä on "' + esc(t.tarjousnro || '') + ' LISÄ" tai "edelleen laskutettava". Ne eivät ole urakan kulua, joten ne on vähennetty yllä olevasta toteumasta. Mittakirjaan ne lisätään napista <b>+ Lisämateriaalit</b> (ostohinta + tarjouksen lisäprosentti).</div>';
+  return h;
+}
+
 function piirraBudjetti(id) {
   var el = document.getElementById('budj-' + id);
   if (!el) return;
@@ -1886,7 +1926,7 @@ function piirraBudjetti(id) {
   var b = t.budjetti, v = t.vertailu || {}, e = t.eteneminen || {}, m = t.myynti || {};
   if (!b) {
     el.innerHTML = '<div class="pk-sec-head"><h3>Budjetti</h3>' + lueNappi() + '</div>' +
-      '<div class="pk-list"><div class="pk-tyhja">Projektille ei ole vielä luettu kustannuslaskelmaa. Laskelma haetaan SharePointista kansiosta <b>Tarjoukset / Kustannuslaskelmat &lt;vuosi&gt;</b>: tiedosto, jonka nimi alkaa tarjousnumerolla ' + esc(t.tarjousnro || '') + '.</div></div>' + budjLaskutHtml(t);
+      '<div class="pk-list"><div class="pk-tyhja">Projektille ei ole vielä luettu kustannuslaskelmaa. Laskelma haetaan SharePointista kansiosta <b>Tarjoukset / Kustannuslaskelmat &lt;vuosi&gt;</b>: tiedosto, jonka nimi alkaa tarjousnumerolla ' + esc(t.tarjousnro || '') + '.</div></div>' + budjLisatHtml(t) + budjLaskutHtml(t);
     return;
   }
   var myynti = (m.allekirjoitettu || 0) + (m.lahetetty || 0);
@@ -1912,7 +1952,7 @@ function piirraBudjetti(id) {
   (v.ryhmat || []).forEach(function(r) { h += rivi(r.ryhma, r.budjetti, r.odotettu, r.toteuma); });
   h += rivi('Yhteensä', b.kulut, v.kulutOdotettu, v.kulutToteuma, true);
   h += '</tbody></table></div>';
-  h += '<div class="bu-huom">Odotettu nyt = budjetti × valmiusaste (valettu m² / laskelman m²). Ostolaskut tulevat Procountorista yöllä ja usein viikkojen viiveellä, joten toteuma on alaraja. Työ: budjetin palkkatilit (5000–5100) ja alihankkijoiden laskut samassa ryhmässä. ' + (t.ostolaskuja ? t.ostolaskuja + (t.ostolaskuja === 1 ? ' ostolasku' : ' ostolaskua') + ' kustannuspaikalla ' + esc(t.tarjousnro) + '.' : 'Ei vielä ostolaskuja kustannuspaikalla ' + esc(t.tarjousnro) + '.') + '</div>';
+  h += '<div class="bu-huom">Odotettu nyt = budjetti × valmiusaste (valettu m² / laskelman m²). Ostolaskut tulevat Procountorista yöllä ja usein viikkojen viiveellä, joten toteuma on alaraja. Työ: budjetin palkkatilit (5000–5100) ja alihankkijoiden laskut samassa ryhmässä. ' + (v.lisamateriaalit ? 'Toteumasta on vähennetty edelleen laskutettavat lisämateriaalit ' + buEuro(v.lisamateriaalit) + '. ' : '') + (t.ostolaskuja ? t.ostolaskuja + (t.ostolaskuja === 1 ? ' ostolasku' : ' ostolaskua') + ' kustannuspaikalla ' + esc(t.tarjousnro) + '.' : 'Ei vielä ostolaskuja kustannuspaikalla ' + esc(t.tarjousnro) + '.') + '</div>';
   // Tileittäin
   var tilit = (v.tilit || []).filter(function(x) { return x.budjetti || x.toteuma; });
   if (tilit.length) {
@@ -1926,6 +1966,7 @@ function piirraBudjetti(id) {
   var lahde = b.lahde || {};
   h += '<div class="bu-huom">Lähde: ' + (lahde.webUrl ? '<a href="' + esc(lahde.webUrl) + '" target="_blank" rel="noopener">' + esc(lahde.nimi || 'kustannuslaskelma') + '</a>' : esc(lahde.nimi || '')) +
     (lahde.muokattu ? ' · muokattu ' + fiPvm(lahde.muokattu) : '') + (b.luettu ? ' · luettu ' + fiPvm(b.luettu) : '') + '</div>';
+  h += budjLisatHtml(t);
   h += budjLaskutHtml(t);
   el.innerHTML = h;
 }
@@ -1953,6 +1994,15 @@ function paivitaKortti(id) {
     kortti.dataset.odottaa = odottaa ? '1' : '0';
     pkTabLuku(kortti, 'mk', mk.length);
     if (mkEl) mkEl.innerHTML = pkLyhyt(id, 'mk', mk.map(function(m) { return mkRiviHtml(id, m); }), 'Ei mittakirjoja vielä.');
+    // Lisät-merkki: pois ne ostot, jotka on jo lisätty johonkin (ei mitätöityyn) mittakirjaan
+    var lmChip = chip('lisat');
+    if (lmChip) {
+      var lmAv = []; try { lmAv = JSON.parse(lmChip.getAttribute('data-avoimet') || '[]'); } catch (e) {}
+      var lmMk = {};
+      mk.forEach(function(m) { if (m.tila === 'mitatoity') return; (m.rivit || []).forEach(function(r) { ((r.lisa && r.lisa.ostot) || []).forEach(function(o) { lmMk[o.lasku + '#' + o.rivi] = true; }); }); });
+      lmAv = lmAv.filter(function(x) { return !lmMk[x.a]; });
+      nayttoMerkki(lmChip, lmAv.length, '🧾 Lisät ' + buEuro(lmAv.reduce(function(a, x) { return a + (Number(x.v) || 0); }, 0)));
+    }
   }
 
   // Tarkastukset

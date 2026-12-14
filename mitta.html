@@ -478,7 +478,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
         </tr>
       </tfoot>
     </table>
-    <button class="add-row-btn" onclick="addRow()">+ Lisää rivi</button><button class="sanelu-btn" onclick="avaaSanelu()">🎤 Sanelu</button><button class="add-row-btn vr-btn" onclick="avaaValuista()" title="Lisää rivit projektin valuista (päivä, tarjoushinta rakennetyypin mukaan, m²)">+ Valuista</button><button class="add-row-btn vr-btn" onclick="avaaLisarivit()" title="Kopioi edellisen mittakirjan lisärivit ilman määriä">+ Edellisen lisärivit</button><button class="add-row-btn vr-btn" onclick="avaaYlitys()" title="Teoreettisen betonimenekin ylittävä määrä valuista: toteutunut − teoreettinen m³ × betonin m³-hinta ostolaskuilta + lisä-%">+ Ylimenevä betoni</button>
+    <button class="add-row-btn" onclick="addRow()">+ Lisää rivi</button><button class="sanelu-btn" onclick="avaaSanelu()">🎤 Sanelu</button><button class="add-row-btn vr-btn" onclick="avaaValuista()" title="Lisää rivit projektin valuista (päivä, tarjoushinta rakennetyypin mukaan, m²)">+ Valuista</button><button class="add-row-btn vr-btn" onclick="avaaLisarivit()" title="Kopioi edellisen mittakirjan lisärivit ilman määriä">+ Edellisen lisärivit</button><button class="add-row-btn vr-btn" onclick="avaaYlitys()" title="Teoreettisen betonimenekin ylittävä määrä valuista: toteutunut − teoreettinen m³ × betonin m³-hinta ostolaskuilta + lisä-%">+ Ylimenevä betoni</button><button class="add-row-btn vr-btn" onclick="avaaLisamateriaalit()" title="Edelleen laskutettavat lisämateriaalit ostolaskuilta (viite &quot;675 LISÄ&quot;): ostohinta + tarjouksen lisä-%">+ Lisämateriaalit</button>
   </div>
 
   <!-- ALLEKIRJOITUKSET -->
@@ -679,6 +679,7 @@ document.addEventListener('DOMContentLoaded', function() {
           if (r.valuId) document.getElementById('row_' + rid).dataset.valu = r.valuId;
           if (ylitysLisa) document.getElementById('row_' + rid).dataset.ylitys = JSON.stringify({ prosentti: ylitysLisa.prosentti, ostohinta: ylitysLisa.ostohinta, m3Hinta: ylitysLisa.m3Hinta, valut: ylitysLisa.ylitys || [] });
           else if (r.lisa && r.lisa.ylitys) document.getElementById('row_' + rid).dataset.ylitys = JSON.stringify(r.lisa.ylitys);
+          if (r.lisa && Array.isArray(r.lisa.ostot)) document.getElementById('row_' + rid).dataset.ostot = JSON.stringify(r.lisa.ostot);
           calcRow(rid);
         });
         if (rivitData.length === 0) { addRow(); addRow(); addRow(); addRow(); }
@@ -1078,6 +1079,7 @@ function keraaRivitData() {
         lisa:    { ostohinta: ost, prosentti: pr, kuvaus: kuvaus, selite: selite }
       };
       if (tr.dataset.ylitys) { try { rivi.lisa.ylitys = JSON.parse(tr.dataset.ylitys); } catch (e) {} }
+      if (tr.dataset.ostot) { try { rivi.lisa.tyyppi = 'lisamateriaali'; rivi.lisa.ostot = JSON.parse(tr.dataset.ostot); } catch (e) {} } // ostolaskujen rivit (laskutuksen seuranta)
     }
     if (tr.dataset.ylitys && !rivi.lisa) { // ylimenevä betoni m³-rivinä: valut ja laskelma talteen
       try { var yd = JSON.parse(tr.dataset.ylitys); rivi.lisa = Array.isArray(yd) ? { tyyppi: 'ylitys', ylitys: yd } : { tyyppi: 'ylitys', ylitys: yd.valut || [], prosentti: yd.prosentti, ostohinta: yd.ostohinta, m3Hinta: yd.m3Hinta }; } catch (e) {}
@@ -1412,6 +1414,7 @@ function keraaLuonnos() {
     if (tr.dataset.valu) kentat['valu_' + rid] = tr.dataset.valu;
     if (tr.dataset.lisa) kentat['lisa_' + rid] = '1';
     if (tr.dataset.ylitys) kentat['ylitys_' + rid] = tr.dataset.ylitys;
+    if (tr.dataset.ostot) kentat['ostot_' + rid] = tr.dataset.ostot;
   });
   var sig1 = document.getElementById('sig1');
   var sig2 = document.getElementById('sig2');
@@ -1450,6 +1453,7 @@ function palautaLuonnos(l) {
     if (id.indexOf('valu_') === 0) { var tr = document.getElementById('row_' + id.slice(5)); if (tr) tr.dataset.valu = l.kentat[id]; return; }
     if (id.indexOf('lisa_') === 0) { var tr2 = document.getElementById('row_' + id.slice(5)); if (tr2) tr2.dataset.lisa = '1'; return; }
     if (id.indexOf('ylitys_') === 0) { var tr3 = document.getElementById('row_' + id.slice(7)); if (tr3) tr3.dataset.ylitys = l.kentat[id]; return; }
+    if (id.indexOf('ostot_') === 0) { var tr4 = document.getElementById('row_' + id.slice(6)); if (tr4) tr4.dataset.ostot = l.kentat[id]; return; }
     var el = document.getElementById(id);
     if (el) el.value = id.indexOf('price_') === 0 ? hintaKahdella(l.kentat[id]) : l.kentat[id];
   });
@@ -1983,7 +1987,7 @@ function avaaLisarivit() {
     // Lisärivit = rivit, jotka eivät ole valun m²-rivejä
     var nahty = {};
     vrTila.rivit = (mk.rivit || []).filter(function(x) {
-      if (x.valuId || !x.kuvaus || (x.lisa && (x.lisa.tyyppi === 'ylitys' || x.lisa.ylitys))) return false; // ylimenevä betoni lasketaan aina uudelleen valuista
+      if (x.valuId || !x.kuvaus || (x.lisa && (x.lisa.tyyppi === 'ylitys' || x.lisa.ylitys || x.lisa.ostot))) return false; // ylimenevä betoni lasketaan aina uudelleen valuista
       var avain = x.kuvaus.toLowerCase();
       if (nahty[avain]) return false; nahty[avain] = true;
       return true;
@@ -2154,7 +2158,123 @@ function ylLisaa() {
   suljeVr();
   naytaIlmoitus('✓ Ylimenevä betoni lisätty: ' + val.length + (val.length === 1 ? ' valu' : ' valua'), 'ok');
 }
+// ── Lisämateriaalit: edelleen laskutettavat ostot (14.12.2026) ──
+// Ostolaskun rivit, joilla on LISÄ-merkintä (viite "675 LISÄ" tai "edelleen laskutettava"; palvelin merkitsee rivit lisa: true
+// ja laskun lisaProjektiIdt), valitaan valmiiksi. Muut projektin ostot (ei betonia eikä alihankintaa) näkyvät valitsematta.
+// Valituista tulee yksi %-rivi tarjouksen "urakkaan kuulumattomat" -hinnalla (oletus 15 %), ostohinta = Σ veroton,
+// selite = erittely. Rivit tallentuvat lisa.ostot [{lasku, rivi, veroton}] → seuraavassa mittakirjassa "Jo laskutettu".
+function lmTarjoushinta() {
+  return (tarjousHinnat || []).filter(function(h) { return normalisoiYksikko(h.yksikko) === '%' && !/menek|ylitt/i.test(h.nimi || '') && /kuulu|lisämater|lisamater|ostohin|materiaal/i.test(h.nimi || ''); })[0] || null;
+}
+var LM_EI_MATERIAALI = /rudus|schwenk|luja|mäki-?rekola|makirekola|rusko|swerock|kalliobetoni|s-betoni|abc project|betonas|betolatt|betofloor|metalex/i;
+function lmOsuus(l, pid) {
+  if ((l.lisa && l.lisa.projektiViitteesta) || !(l.kustannuspaikat || []).length) return 1;
+  var kp = l.kustannuspaikat, nro = vrTila.nro;
+  if (kp.length <= 1) return 1;
+  var oma = kp.filter(function(k) { return String(k.numero || '') === String(nro); }).reduce(function(a, k) { return a + (Number(k.summa) || 0); }, 0);
+  var yht = kp.reduce(function(a, k) { return a + (Number(k.summa) || 0); }, 0);
+  return yht ? oma / yht : 1;
+}
+function avaaLisamateriaalit() {
+  var pid = vrProjekti();
+  if (!pid) { naytaIlmoitus('Valitse ensin projekti', 'err'); return; }
+  vrTila = { tyyppi: 'lisamat', rivit: [], th: lmTarjoushinta(), nro: '' };
+  vrAvaa('Lisämateriaalit', 'Edelleen laskutettavat ostot Procountorin ostolaskuilta. LISÄ-merkityt rivit (viite esim. "675 LISÄ") on valittu valmiiksi; muut projektin ostot voi valita käsin. Valituista tulee yksi rivi: ostohinta + tarjouksen lisäprosentti.');
+  var omat = {};
+  document.querySelectorAll('#tableBody tr').forEach(function(tr) { if (tr.dataset.ostot) { try { JSON.parse(tr.dataset.ostot).forEach(function(o) { omat[o.lasku + '#' + o.rivi] = true; }); } catch (e) {} } });
+  var turva = function(p) { return p.catch(function(e) { console.warn('Lisämateriaalit:', e.message); return null; }); };
+  Promise.all([
+    vrHaeMittakirjat(pid),
+    fbDb2.collection('projects').doc(pid).get(),
+    turva(fbDb2.collection('asetukset').doc('procountor').get()),
+    turva(fbDb2.collection('procountorOstolaskut').where('lisaProjektiIdt', 'array-contains', pid).get()),
+    turva(fbDb2.collection('procountorOstolaskut').where('projektiIdt', 'array-contains', pid).get())
+  ]).then(function(r) {
+    var proj = r[1].exists ? r[1].data() : {};
+    vrTila.nro = String(proj.tarjousnro || '');
+    var ymp = (r[2] && r[2].exists && r[2].data().ymparisto) || 'testi';
+    vrTila.ymparisto = ymp;
+    var laskut = {};
+    [r[3], r[4]].forEach(function(q) { if (q) q.forEach(function(d) { var x = d.data(); x._id = d.id; if ((x.ymparisto || 'testi') === ymp && !/INVALIDATED|DELETED/i.test(String(x.tila || ''))) laskut[d.id] = x; }); });
+    var laskutettu = {};
+    r[0].forEach(function(mk) { (mk.rivit || []).forEach(function(x) { ((x.lisa && x.lisa.ostot) || []).forEach(function(o) { var a = o.lasku + '#' + o.rivi; if (!laskutettu[a]) laskutettu[a] = mk; }); }); });
+    var rivit = [];
+    Object.keys(laskut).forEach(function(id) {
+      var l = laskut[id], k = lmOsuus(l, pid);
+      var muu = LM_EI_MATERIAALI.test(l.toimittaja || '');
+      (l.rivit || []).forEach(function(rr, i) {
+        var a = id + '#' + i;
+        if (omat[a]) return;
+        if (!rr.lisa && (muu || !(rr.veroton > 0))) return; // betoni ja alihankinta eivät ole lisämateriaaleja (paitsi LISÄ-merkittyinä)
+        var v = Math.round((rr.veroton || 0) * k * 100) / 100;
+        rivit.push({ a: a, lasku: id, rivi: i, l: l, r: rr, veroton: v, osuus: k < 1 ? Math.round(k * 100) : null, lisa: !!rr.lisa, mk: laskutettu[a] || null, mukana: !!rr.lisa && !laskutettu[a] && v > 0 });
+      });
+    });
+    rivit.sort(function(a, b) { return (b.lisa - a.lisa) || String(b.l.pvm || '').localeCompare(String(a.l.pvm || '')) || a.rivi - b.rivi; });
+    vrTila.rivit = rivit.slice(0, 150);
+    lmPiirra();
+  }).catch(function(e) { document.getElementById('vrLista').innerHTML = ''; document.getElementById('vrVirhe').textContent = 'Haku epäonnistui: ' + e.message; });
+}
+function lmRiviTeksti(x) {
+  var r = x.r;
+  var m = r.maara != null ? Math.round(r.maara * (x.osuus ? x.osuus / 100 : 1) * 100) / 100 : null;
+  return (x.l.toimittaja || 'Toimittaja') + ' ' + vrFi(x.l.pvm).replace(/\.\d{4}$/, '.') + ': ' + (r.tuote || 'rivi') + (m != null ? ' ' + ylF(m, m % 1 ? 2 : 0) + ' ' + (r.yksikko || '') : '') + (x.osuus ? ' (osuus ' + x.osuus + ' %)' : '') + ' ' + ylF(x.veroton, 2) + ' €';
+}
+function lmPiirra() {
+  var t = vrTila, h = '';
+  h += '<div class="vr-meta" style="margin-bottom:8px">Ostolaskut: Procountor (' + saneluEsc(t.ymparisto || '') + '), hinnat alv 0. ' +
+    (t.th ? 'Tarjoushinta: ' + saneluEsc(t.th.nimi) + ' (+ ' + prosenttiTeksti(t.th.hinta) + ' %).' : '<span class="vr-varoitus">Tarjoushinnoissa ei ole urakkaan kuulumattomien materiaalien %-riviä – rivi tehdään kuvauksella "Urakkaan kuulumattomat lisämateriaalit" ja 15 %:lla.</span>') + '</div>';
+  if (t.ymparisto === 'testi') h += '<div class="vr-meta vr-varoitus" style="margin-bottom:8px">Testiympäristön ostolaskut ovat testidataa – älä laskuta niiden perusteella.</div>';
+  if (!t.rivit.length) h += '<div class="sanelu-tila">Projektin ostolaskuilla ei ole LISÄ-merkittyjä rivejä eikä muita materiaaliostoja. Merkintä: anna tilatessa toimittajalle viite "' + saneluEsc(t.nro || 'tarjousnro') + ' LISÄ".</div>';
+  var otsikkoMuut = false;
+  t.rivit.forEach(function(x, i) {
+    if (!x.lisa && !otsikkoMuut) { otsikkoMuut = true; h += '<div class="vr-meta" style="margin:10px 0 4px;font-weight:600">Muut ostot (ei LISÄ-merkintää)</div>'; }
+    h += '<label class="vr-rivi' + (x.mk ? ' laskutettu' : '') + '"><input type="checkbox" data-vr="' + i + '"' + (x.mukana ? ' checked' : '') + '><div>' +
+      '<b>' + saneluEsc(x.r.tuote || 'rivi') + '</b>' + (x.lisa ? ' <span class="vr-meta" style="color:#c2410c;font-weight:600">LISÄ</span>' : '') +
+      '<div class="vr-meta">' + saneluEsc((x.l.toimittaja || '') + ' · ' + vrFi(x.l.pvm) + (x.l.laskunro ? ' · lasku ' + x.l.laskunro : '')) +
+      (x.r.maara != null ? ' · ' + saneluEsc(ylF(x.r.maara, x.r.maara % 1 ? 2 : 0) + ' ' + (x.r.yksikko || '')) : '') + ' · <b>' + ylF(x.veroton, 2) + ' €</b>' + (x.osuus ? ' (projektin osuus ' + x.osuus + ' %)' : '') + '</div>' +
+      (x.mk ? '<div class="vr-meta">Jo mittakirjassa ' + saneluEsc(x.mk.pvm || '') + ' (' + saneluEsc(x.mk.tila || '') + ')</div>' : '') +
+      '</div></label>';
+  });
+  h += '<div class="vr-meta" id="lmYhteenveto" style="margin-top:8px;font-weight:600"></div>';
+  document.getElementById('vrLista').innerHTML = h;
+  vrPaivitaNappi();
+}
+function lmProsentti() { return vrTila.th ? Number(vrTila.th.hinta) : 15; }
+function lmYhteenveto() {
+  var el = document.getElementById('lmYhteenveto'); if (!el) return;
+  var val = vrTila.rivit.filter(function(x) { return x.mukana; });
+  var ost = val.reduce(function(a, x) { return a + x.veroton; }, 0), p = lmProsentti();
+  el.textContent = val.length ? 'Ostohinta ' + ylF(ost, 2) + ' € + ' + prosenttiTeksti(p) + ' % = ' + ylF(ost * (1 + p / 100), 2) + ' €' : '';
+}
+function lmLisaa() {
+  var t = vrTila, val = t.rivit.filter(function(x) { return x.mukana; });
+  if (!val.length) return;
+  var ost = Math.round(val.reduce(function(a, x) { return a + x.veroton; }, 0) * 100) / 100;
+  var id = saneluVapaaRivi(), tr = document.getElementById('row_' + id);
+  var pvmEl = document.getElementById('pvm');
+  vrAsetaPvm(id, pvmEl ? (pvmEl.getAttribute('data-fi') || vrFi(pvmEl.value)) : '');
+  if (t.th) {
+    asetaKuvaus(id, saneluHintaTeksti(t.th));
+    var desc = document.getElementById('desc_' + id);
+    if (desc && desc.tagName === 'SELECT' && desc.value && desc.value !== '__muu__') valitseHinta(id, desc);
+  } else {
+    asetaKuvaus(id, 'Urakkaan kuulumattomat lisämateriaalit');
+  }
+  saneluTulostusTeksti(id);
+  asetaYksikko(document.getElementById('unit_' + id), '%');
+  var pr = document.getElementById('price_' + id); if (pr) pr.value = hintaKahdella(lmProsentti());
+  var q = document.getElementById('qty_' + id); if (q) q.value = ost.toFixed(2);
+  asetaSelite(id, val.map(lmRiviTeksti).join('\n'));
+  if (tr) tr.dataset.ostot = JSON.stringify(val.map(function(x) { return { lasku: x.lasku, rivi: x.rivi, veroton: x.veroton }; }));
+  calcRow(id);
+  markEmptyRows(); updateTotal();
+  if (typeof autotallennaLuonnos === 'function') autotallennaLuonnos();
+  suljeVr();
+  naytaIlmoitus('✓ Lisämateriaalit lisätty: ' + val.length + (val.length === 1 ? ' osto' : ' ostoa') + ', ostohinta ' + ylF(ost, 2) + ' €', 'ok');
+}
 function vrPiirra() {
+  if (vrTila.tyyppi === 'lisamat') { lmPiirra(); return; }
   var h = '';
   if (!vrTila.rivit.length) h = '<div class="sanelu-tila">' + (vrTila.tyyppi === 'valut' ? 'Projektilla ei ole valuja, joita ei olisi jo tässä mittakirjassa.' : 'Edellisessä mittakirjassa ei ollut lisärivejä.') + '</div>';
   vrTila.rivit.forEach(function(x, i) {
@@ -2180,8 +2300,9 @@ document.addEventListener('change', function(e) {
 });
 function vrPaivitaNappi() {
   var n = vrTila.rivit.filter(function(x) { return x.mukana; }).length, b = document.getElementById('vrLisaaBtn');
-  b.textContent = vrTila.tyyppi === 'ylitys' ? 'Lisää rivi (' + n + (n === 1 ? ' valu)' : ' valua)') : (n === 1 ? 'Lisää 1 rivi' : 'Lisää ' + n + ' riviä'); b.disabled = !n;
+  b.textContent = vrTila.tyyppi === 'ylitys' ? 'Lisää rivi (' + n + (n === 1 ? ' valu)' : ' valua)') : vrTila.tyyppi === 'lisamat' ? 'Lisää rivi (' + n + (n === 1 ? ' osto)' : ' ostoa)') : (n === 1 ? 'Lisää 1 rivi' : 'Lisää ' + n + ' riviä'); b.disabled = !n;
   if (vrTila.tyyppi === 'ylitys') ylYhteenveto();
+  if (vrTila.tyyppi === 'lisamat') lmYhteenveto();
 }
 function vrAsetaPvm(id, fi) {
   var el = document.getElementById('date_' + id), m = String(fi || '').match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
@@ -2191,6 +2312,7 @@ function vrAsetaPvm(id, fi) {
 }
 function vrLisaa() {
   if (vrTila.tyyppi === 'ylitys') { ylLisaa(); return; }
+  if (vrTila.tyyppi === 'lisamat') { lmLisaa(); return; }
   var valitut = vrTila.rivit.filter(function(x) { return x.mukana; });
   valitut.forEach(function(x) {
     var id = saneluVapaaRivi(), tr = document.getElementById('row_' + id);
