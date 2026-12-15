@@ -71,6 +71,13 @@ input.puuttuu { border-color: #DC2626 !important; background: #FEF2F2 !important
 .yhteenveto-rivi span:last-child { font-weight: 600; text-align: right; }
 .ok-ympyra { width: 64px; height: 64px; border-radius: 32px; background: #EEF6EE; display: flex; align-items: center; justify-content: center; margin: 0 auto; }
 #jatkaMerkki { scroll-margin-top: 84px; }
+.laskutus { background: #FFF7E6; border: 2px solid #E8A020; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.laskutus-otsake { font-size: 13px; font-weight: 700; color: #7A4B00; letter-spacing: 0.8px; text-transform: uppercase; }
+.laskutus-rivit { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.laskutus-tieto { background: #fff; border-radius: 10px; padding: 8px 12px; }
+.laskutus-tieto span { display: block; font-size: 13px; color: #4B5563; }
+.laskutus-tieto b { display: block; font-size: 26px; font-weight: 700; color: #1A2530; line-height: 1.2; }
+.laskutus-ohje { font-size: 14px; color: #5B4200; line-height: 1.4; }
 .ilmoitus { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #1A2530; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 50; display: none; max-width: 90vw; }
 </style>
 </head>
@@ -149,6 +156,9 @@ var T = {
     p_pintaAlkoi: 'Pintatyö alkoi', p_pintaPaattyi: 'Pintatyö päättyi', p_jalkihoitoaine: 'Jälkihoitoaine', p_valihoitoaine: 'Välihoitoaine',
     p_valumiehet: 'Valumiehet', p_pintamiehet: 'Pintamiehet', p_lampoAlku: 'Lämpötila valun alussa',
     p_lampoLoppu: 'Lämpötila valun lopussa', p_lampoPinta: 'Lämpötila pintatyön aikana', p_havainnot: 'Havainnot',
+    laskutus: 'Laskutustiedot', viite: 'Laskun viite', neliot: 'Neliöt',
+    viiteOhje: 'Merkitse laskulle viite {v} ja valupäivä. Tarkista neliöt tästä ennen laskutusta.',
+    neliotOhje: 'Tarkista neliöt tästä ennen laskutusta.',
     vp: ['su', 'ma', 'ti', 'ke', 'to', 'pe', 'la']
   },
   et: {
@@ -180,6 +190,9 @@ var T = {
     p_pintaAlkoi: 'Pinnatöö algus', p_pintaPaattyi: 'Pinnatöö lõpp', p_jalkihoitoaine: 'Järelhooldusaine', p_valihoitoaine: 'Vahehooldusaine',
     p_valumiehet: 'Betoneerijad', p_pintamiehet: 'Pinnatöölised', p_lampoAlku: 'Temperatuur valu alguses',
     p_lampoLoppu: 'Temperatuur valu lõpus', p_lampoPinta: 'Temperatuur pinnatöö ajal', p_havainnot: 'Tähelepanekud',
+    laskutus: 'Arve andmed', viite: 'Arve viide', neliot: 'Ruutmeetrid',
+    viiteOhje: 'Märkige arvele viide {v} ja valu kuupäev. Kontrollige enne arve tegemist siit ruutmeetreid.',
+    neliotOhje: 'Kontrollige enne arve tegemist siit ruutmeetreid.',
     vp: ['P', 'E', 'T', 'K', 'N', 'R', 'L']
   }
 };
@@ -280,7 +293,24 @@ function kohdeKortti() {
     '<div class="kohde">' + esc(valu.tyomaa || '') + '</div>' +
     '<div class="kohde-ali">' + esc(osat.join(' · ')) + '</div>' +
     (valu.tilaaja ? '<div class="kohde-ali2">' + esc(t('tilaaja')) + ': ' + esc(valu.tilaaja) + '</div>' : '') +
-  '</div>';
+  '</div>' + laskutusKortti();
+}
+
+// Laskutustiedot alihankkijalle: BC Floorsin viite (= tarjousnumero, kenttä viite) ja valun neliöt.
+// Näkyy kaikissa tiloissa (myös lukittuna), jotta linkistä voi tarkistaa tiedot laskua tehdessä.
+function nelioTeksti() {
+  if (valu.m2 != null && valu.m2 !== '' && isFinite(Number(valu.m2))) return String(valu.m2).replace('.', kieli === 'fi' ? ',' : '.') + ' m²';
+  if (valu.m2Arvio) return String(valu.m2Arvio) + ' m²';
+  return '–';
+}
+function laskutusKortti() {
+  var viite = String(valu.viite || '').trim();
+  return '<div class="laskutus" aria-label="' + esc(t('laskutus')) + '"><div class="laskutus-otsake">' + esc(t('laskutus')) + '</div>' +
+    '<div class="laskutus-rivit">' +
+      (viite ? '<div class="laskutus-tieto"><span>' + esc(t('viite')) + '</span><b>' + esc(viite) + '</b></div>' : '') +
+      '<div class="laskutus-tieto"' + (viite ? '' : ' style="grid-column:1 / -1"') + '><span>' + esc(t('neliot')) + '</span><b>' + esc(nelioTeksti()) + '</b></div>' +
+    '</div>' +
+    '<div class="laskutus-ohje">' + esc(viite ? t('viiteOhje').replace('{v}', viite) : t('neliotOhje')) + '</div></div>';
 }
 
 function aikaRivi(kentta, otsake) {
@@ -426,7 +456,7 @@ function render() {
   if (nakyma === 'tallennettu' && kuittaus().valmis === false) {
     var pu = kuittaus().puuttuu || [];
     s.innerHTML = '<div class="kesken-merkki"><b>' + esc(t('keskenOtsikko')) + '</b><br>' + esc(t('puuttuu')) + ': ' + esc(puuteTeksti(pu)) + '<br><br>' + esc(t('keskenOhje')) + '</div>' +
-      yhteenveto() +
+      laskutusKortti() + yhteenveto() +
       '<button type="button" class="iso-nappi sininen" data-act="muokkaa">' + esc(t('taydenna')) + '</button>';
     return;
   }
@@ -435,7 +465,7 @@ function render() {
       '<div class="ok-ympyra"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#1F7A3A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg></div>' +
       '<div style="font-size:21px;font-weight:700">' + esc(t('kiitos')) + '</div>' +
       '<div class="kohde-ali">' + esc((valu.tyomaa || '') + ' · ' + valuPvmTeksti(valu.pvm) + (valu.valualue ? ' · ' + valu.valualue : '')) + '</div></div>' +
-      yhteenveto() +
+      laskutusKortti() + yhteenveto() +
       '<button type="button" class="iso-nappi reunus" data-act="muokkaa">' + esc(t('muokkaa')) + '</button>' +
       '<div class="ohje keskella">' + esc(t('muokkausOhje')) + '</div>';
     return;
