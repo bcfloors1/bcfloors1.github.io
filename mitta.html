@@ -2008,7 +2008,7 @@ function ylTarjoushinta() {
   return (tarjousHinnat || []).filter(function(h) { return normalisoiYksikko(h.yksikko) === '%' && /menek|ylitt/i.test(h.nimi || ''); })[0] || null;
 }
 function ylOnM3(y) { return /m³|m3|cubic/i.test(String(y || '')); }
-// Ostolaskuista €/m³: betonirivit (betoni / C30/37 …), saman laskun m³-lisät (ympäristölisä, talvilisä …) ja pumppaus
+// Ostolaskuista €/m³: betonirivit (betoni / C30/37 …), saman laskun m³-lisät (ympäristölisä, talvilisä …) ja kuljetus €/m³ sekä pumppaus
 // (pumppu-, pumppaus- ja linjarivit yksiköstä riippumatta – tunnit, siirrot, m³-maksut – jaettuna laskun betoni-m³:lle)
 function ylHinnatLaskuista(laskut) {
   var l = [];
@@ -2020,8 +2020,8 @@ function ylHinnatLaskuista(laskut) {
     if (!q) return;
     var yks = function(r) { var v = ylNum(r.veroton), m = ylNum(r.maara); return v != null && m ? v / m : (ylNum(r.hinta) || 0); };
     var betHinta = bet.reduce(function(a, r) { return a + yks(r) * ylNum(r.maara); }, 0) / q;
-    var lisat = m3.filter(function(r) { return bet.indexOf(r) < 0 && /lisä/i.test(r.tuote || '') && !/pump|linja/i.test(r.tuote || ''); });
-    var lisaHinta = lisat.reduce(function(a, r) { return a + yks(r); }, 0);
+    var lisat = m3.filter(function(r) { return bet.indexOf(r) < 0 && /lisä|kuljetus/i.test(r.tuote || '') && !/pump|linja|minimi|vajaa/i.test(r.tuote || ''); }); // m³-lisät + kuljetus €/m³ (15.12.2026)
+    var lisaHinta = lisat.reduce(function(a, r) { var v = ylNum(r.veroton); return a + (v != null ? v : yks(r) * (ylNum(r.maara) || 0)); }, 0) / q; // painotettu: lisä voi koskea vain osaa betonista (esim. XF4 8 m³ / 118 m³)
     var pumppu = (x.rivit || []).filter(function(r) { return /pump|linja/i.test(r.tuote || ''); });
     var pumppuHinta = pumppu.reduce(function(a, r) { var v = ylNum(r.veroton); return a + (v != null ? v : (ylNum(r.hinta) || 0) * (ylNum(r.maara) || 0)); }, 0) / q;
     l.push({ pvm: x.pvm || '', toimittaja: x.toimittaja || '', laskunro: x.laskunro || '', m3: q, betoni: betHinta, lisat: lisaHinta, pumppu: pumppuHinta, hinta: betHinta + lisaHinta + pumppuHinta, lisaNimet: lisat.map(function(r) { return r.tuote; }) });
@@ -2033,7 +2033,7 @@ function avaaYlitys() {
   if (!pid) { naytaIlmoitus('Valitse ensin projekti', 'err'); return; }
   vrTila = { tyyppi: 'ylitys', rivit: [], hukka: 0, hinnat: [], th: ylTarjoushinta() };
   vrAvaa('Ylimenevä betoni', 'Teoreettisen betonimenekin ylittävä määrä valuittain: toteutunut betoni (kuormakirjat) − m² × paksuus' +
-    '. m³-hinta (betoni, m³-lisät ja pumppaus) on Procountorin ostolaskuilta, ja sitä voi muuttaa valuittain. Valituista valuista tulee yksi rivi: ostohinta + tarjouksen lisäprosentti.');
+    '. m³-hinta (betoni, kuljetus, m³-lisät ja pumppaus) on Procountorin ostolaskuilta, ja sitä voi muuttaa valuittain. Valituista valuista tulee yksi rivi: ostohinta + tarjouksen lisäprosentti.');
   var omat = {};
   document.querySelectorAll('#tableBody tr').forEach(function(tr) { if (tr.dataset.ylitys) ylValut(tr.dataset.ylitys).forEach(function(y) { omat[y.valuId] = true; }); });
   var turva = function(p) { return p.catch(function(e) { console.warn('Ylitys:', e.message); return null; }); };
