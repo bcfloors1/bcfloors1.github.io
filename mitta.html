@@ -2014,15 +2014,23 @@ function ylHinnatLaskuista(laskut) {
   var l = [];
   laskut.forEach(function(x) {
     if (/INVALIDATED|DELETED/i.test(String(x.tila || ''))) return; // mitätöity ostolasku ei ole hinta
+    // Betoni, jonka hintaan sisältyy kuljetus/pumppaus (Mäki-Rekola: "… kuljetettuna ja pumpattuna")
+    var sisBetoni = function(r) { return /betoni|C\s?\d{2}\/\d{2}/i.test(r.tuote || '') && /kuljetettuna|pumpattuna|toimitettuna/i.test(r.tuote || '') && !/lisä/i.test(r.tuote || ''); };
     var m3 = (x.rivit || []).filter(function(r) { return ylOnM3(r.yksikko) && ylNum(r.maara); });
-    var bet = m3.filter(function(r) { return /betoni|C\s?\d{2}\/\d{2}/i.test(r.tuote || '') && !/pump|lisä|kuljet|siirto|odotus|linja/i.test(r.tuote || ''); });
+    var bet = m3.filter(function(r) { return /betoni|C\s?\d{2}\/\d{2}/i.test(r.tuote || '') && (sisBetoni(r) || !/pump|lisä|kuljet|siirto|odotus|linja/i.test(r.tuote || '')); });
+    // Laskulla ei m³-yksikköä (Mäki-Rekola laskuttaa betonin ja lisät yksiköllä kpl = m³)
+    if (!bet.length) {
+      m3 = (x.rivit || []).filter(function(r) { return /^(kpl|piece|pcs|)$/i.test(String(r.yksikko || '').trim()) && ylNum(r.maara); });
+      bet = m3.filter(function(r) { return /C\s?\d{2}\/\d{2}/i.test(r.tuote || '') && (sisBetoni(r) || !/pump|lisä|kuljet|siirto|odotus|linja/i.test(r.tuote || '')); });
+      if (!bet.length) m3 = [];
+    }
     var q = bet.reduce(function(a, r) { return a + ylNum(r.maara); }, 0);
     if (!q) return;
     var yks = function(r) { var v = ylNum(r.veroton), m = ylNum(r.maara); return v != null && m ? v / m : (ylNum(r.hinta) || 0); };
     var betHinta = bet.reduce(function(a, r) { return a + yks(r) * ylNum(r.maara); }, 0) / q;
     var lisat = m3.filter(function(r) { return bet.indexOf(r) < 0 && /lisä|kuljetus/i.test(r.tuote || '') && !/pump|linja|minimi|vajaa/i.test(r.tuote || ''); }); // m³-lisät + kuljetus €/m³ (15.12.2026)
     var lisaHinta = lisat.reduce(function(a, r) { var v = ylNum(r.veroton); return a + (v != null ? v : yks(r) * (ylNum(r.maara) || 0)); }, 0) / q; // painotettu: lisä voi koskea vain osaa betonista (esim. XF4 8 m³ / 118 m³)
-    var pumppu = (x.rivit || []).filter(function(r) { return /pump|linja/i.test(r.tuote || ''); });
+    var pumppu = (x.rivit || []).filter(function(r) { return bet.indexOf(r) < 0 && /pump|linja/i.test(r.tuote || ''); });
     var pumppuHinta = pumppu.reduce(function(a, r) { var v = ylNum(r.veroton); return a + (v != null ? v : (ylNum(r.hinta) || 0) * (ylNum(r.maara) || 0)); }, 0) / q;
     l.push({ pvm: x.pvm || '', toimittaja: x.toimittaja || '', laskunro: x.laskunro || '', m3: q, betoni: betHinta, lisat: lisaHinta, pumppu: pumppuHinta, hinta: betHinta + lisaHinta + pumppuHinta, lisaNimet: lisat.map(function(r) { return r.tuote; }) });
   });
