@@ -1826,6 +1826,7 @@ function buEuro(x) { return x == null || isNaN(x) ? '–' : Math.round(x).toLoca
 function buPros(x) { return x == null || isNaN(x) ? '–' : (Math.round(x * 10) / 10).toLocaleString('fi-FI') + ' %'; }
 function buLuku(x, d) { return x == null || isNaN(x) ? '–' : Number(x).toLocaleString('fi-FI', { maximumFractionDigits: d == null ? 0 : d }); }
 function lataaBudjetti(id, pakota) {
+  lataaPcSynk(id);
   var c = budjCache[id];
   if (c && c.data && !pakota && Date.now() - c.haettu < 5 * 60000) { piirraBudjetti(id); return; }
   if (budjKesken[id]) return;
@@ -1837,6 +1838,54 @@ function lataaBudjetti(id, pakota) {
   }).catch(function(e) {
     budjCache[id] = { virhe: (e && e.message) || String(e) };
   }).then(function() { budjKesken[id] = false; piirraBudjetti(id); });
+}
+// ── Procountor-haku käsin (palvelin procountorNyt: ostolaskut + laskujen tarkistus + lisämateriaalit; muuten yöllä 2.35) ──
+var pcSynk = null, pcSynkHaettu = 0, pcHakuKesken = false;
+function pcNappi(id) {
+  return '<button type="button" class="pk-mini" data-act="haeProcountorNyt" data-id="' + id + '" title="Hae uudet ja muuttuneet ostolaskut Procountorista nyt (muuten haku yöllä klo 2.35)"' + (pcHakuKesken ? ' disabled' : '') + '>' + (pcHakuKesken ? '⏳ Haetaan…' : '⟳ Hae Procountorista') + '</button>';
+}
+function pcAika(iso) {
+  if (!iso) return '';
+  var d = new Date(iso); if (isNaN(d)) return '';
+  var nyt = new Date(), pv = d.toDateString() === nyt.toDateString() ? 'tänään' : (d.getDate() + '.' + (d.getMonth() + 1) + '.');
+  return pv + ' klo ' + d.getHours() + '.' + String(d.getMinutes()).padStart(2, '0');
+}
+function pcHaettuHtml() {
+  if (!pcSynk) return '';
+  var t = pcSynk;
+  return '<div class="bu-huom" style="margin:-4px 0 8px">Ostolaskut haettu Procountorista ' + esc(pcAika(t.viimeksi)) + (t.ymparisto === 'testi' ? ' (testiympäristö)' : '') +
+    (t.virhe ? ' – <span style="color:#dc2626">haku epäonnistui: ' + esc(t.virhe) + '</span>' : '') + '</div>';
+}
+function lataaPcSynk(id) {
+  if (Date.now() - pcSynkHaettu < 60000) return;
+  pcSynkHaettu = Date.now();
+  db.collection('asetukset').doc('procountorSynkronointi').get().then(function(d) {
+    pcSynk = d.exists ? d.data() : null;
+    if (id && budjCache[id] && budjCache[id].data !== undefined) piirraBudjetti(id);
+  }).catch(function() {});
+}
+function haeProcountorNyt(nappi, id) {
+  if (pcHakuKesken) return;
+  if (!firebase.functions) { alert('Palvelinfunktioiden kirjasto ei latautunut.'); return; }
+  pcHakuKesken = true;
+  if (nappi) { nappi.disabled = true; nappi.textContent = '⏳ Haetaan…'; }
+  var valmis = function() {
+    pcHakuKesken = false; pcSynkHaettu = 0;
+    Object.keys(budjCache).forEach(function(k) { delete budjCache[k]; });
+    lataaPcSynk(id);
+    lataaBudjetti(id, true);
+  };
+  firebase.app().functions('europe-west1').httpsCallable('procountorNyt', { timeout: 540000 })({}).then(function(r) {
+    var t = (r && r.data) || {};
+    var osat = [(t.laskuja || 0) + ' laskua', (t.uusia || 0) + ' uutta'];
+    if (t.paivitetty) osat.push(t.paivitetty + ' muuttunutta');
+    if (t.lisat && t.lisat.laskuttamatta) osat.push('lisämateriaaleja laskuttamatta ' + buEuro(t.lisat.laskuttamatta));
+    if (t.tarkistus && t.tarkistus.varoituksia) osat.push('⚠️ ' + t.tarkistus.varoituksia + ' poikkeamaa');
+    naytaToast('🧾 Procountor haettu: ' + osat.join(', ') + ((t.virheet || []).length ? ' – virheitä ' + t.virheet.length : ''));
+  }).catch(function(e) {
+    if (/deadline|timeout|aika/i.test(String(e.code || '') + ' ' + String(e.message || ''))) { naytaToast('⏳ Procountor-haku jatkuu taustalla – päivitä hetken päästä'); return; }
+    alert('Procountor-haku epäonnistui: ' + ((e && e.message) || e));
+  }).then(valmis);
 }
 function lueBudjetti(id, nappi) {
   if (nappi) { nappi.disabled = true; nappi.textContent = 'Luetaan kustannuslaskelmaa…'; }
@@ -1925,13 +1974,13 @@ function piirraBudjetti(id) {
   }
   var b = t.budjetti, v = t.vertailu || {}, e = t.eteneminen || {}, m = t.myynti || {};
   if (!b) {
-    el.innerHTML = '<div class="pk-sec-head"><h3>Budjetti</h3>' + lueNappi() + '</div>' +
+    el.innerHTML = '<div class="pk-sec-head"><h3>Budjetti</h3>' + pcNappi(id) + lueNappi() + '</div>' + pcHaettuHtml() +
       '<div class="pk-list"><div class="pk-tyhja">Projektille ei ole vielä luettu kustannuslaskelmaa. Laskelma haetaan SharePointista kansiosta <b>Tarjoukset / Kustannuslaskelmat &lt;vuosi&gt;</b>: tiedosto, jonka nimi alkaa tarjousnumerolla ' + esc(t.tarjousnro || '') + '.</div></div>' + budjLisatHtml(t) + budjLaskutHtml(t);
     return;
   }
   var myynti = (m.allekirjoitettu || 0) + (m.lahetetty || 0);
   var h = '<div class="pk-sec-head"><h3>Budjetti vs toteuma</h3>' +
-    '<button type="button" class="pk-mini" data-act="paivitaBudjettiNakyma" data-id="' + id + '" title="Hae toteuma uudelleen">↻</button>' + lueNappi('Lue laskelma uudelleen') + '</div>';
+    '<button type="button" class="pk-mini" data-act="paivitaBudjettiNakyma" data-id="' + id + '" title="Hae toteuma uudelleen">↻</button>' + pcNappi(id) + lueNappi('Lue laskelma uudelleen') + '</div>' + pcHaettuHtml();
   if (b.tarkistus && b.tarkistus.length) h += '<div class="bu-varoitus">⚠️ Kustannuslaskelman tarkistus: ' + esc(b.tarkistus.join('; ')) + '</div>';
   if (t.ymparisto === 'testi') h += '<div class="bu-varoitus">Procountor on vielä testiympäristössä – ostolaskujen toteuma on testidataa.</div>';
   h += '<div class="bu-kortit">' +
@@ -2138,6 +2187,7 @@ document.addEventListener('click', function(e) {
   else if (act === 'tab') vaihdaValilehti(id, el.dataset.tab);
   else if (act === 'lueBudjetti') lueBudjetti(id, el);
   else if (act === 'paivitaBudjettiNakyma') lataaBudjetti(id, true);
+  else if (act === 'haeProcountorNyt') haeProcountorNyt(el, id);
   else if (act === 'avaaTab') { toggleKortti(id, true); vaihdaValilehti(id, el.dataset.tab); }
   else if (act === 'naytaKaikki') { pkKaikki[id + ':' + el.dataset.lista] = el.dataset.kaikki === '1'; paivitaKortti(id); }
   else if (act === 'avaaPdf') avaaPdf(id);
