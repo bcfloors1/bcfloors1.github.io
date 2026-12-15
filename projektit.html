@@ -297,6 +297,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .lt-rivi{font-size:13px;line-height:1.4;padding:8px 10px;border-radius:8px;border:1px solid #e5e7eb;background:#fff;}
 .lt-rivi.lt-varoitus{border-color:#fca5a5;background:#fef2f2;}
 .lt-rivi.lt-info{border-color:#bfdbfe;background:#eff6ff;}
+.lt-rivi.lt-ok{background:#eef8f0;border-color:#cfe8d5;color:#1f5130}
 .lt-rivi b{font-weight:600;}
 .lt-yht{font-size:12px;color:#475569;margin:2px 0 8px;}
 .pk-chip-laskut{background:#fee2e2;color:#b91c1c;border-color:#fca5a5;cursor:pointer;}
@@ -1922,7 +1923,10 @@ function budjLaskutHtml(t) {
   if (kp.length) {
     h += '<div class="lt-lista">';
     kp.forEach(function(l) {
-      h += '<div class="lt-rivi lt-info">🏷️ <b>Kustannuspaikka puuttuu:</b> ' + esc(l.toimittaja) + ' lasku ' + esc(l.laskunro || '') + ' (' + fiPvm(l.pvm) + ', ' + buEuro(l.veroton) + ' alv 0) – ' + esc(l.ehdotus ? l.ehdotus.varmuus : 'mahdollinen') + ' tälle projektille' + (l.ehdotus && l.ehdotus.perusteet ? ': ' + esc(l.ehdotus.perusteet.join('; ')) : '') + '. Lisää kustannuspaikka ' + esc(t.tarjousnro || '') + ' Procountorissa.</div>';
+      // Muistiinpanon/viitteen perusteella kohdistettu lasku on jo kuluissa – Procountorin kustannuspaikka puuttuu silti (kirjanpito)
+      var perusteet = (l.ehdotus && l.ehdotus.perusteet ? l.ehdotus.perusteet : []).map(function(x) { return x.replace(/\s*– lisää kustannuspaikka Procountorissa/, ''); });
+      if (l.kuluissa) h += '<div class="lt-rivi lt-ok">✓ <b>Mukana kuluissa</b> – ' + esc(l.toimittaja) + ' lasku ' + esc(l.laskunro || '') + ' (' + fiPvm(l.pvm) + ', ' + buEuro(l.veroton) + ' alv 0)' + (perusteet.length ? ': ' + esc(perusteet.join('; ')) : '') + '. Lisää kustannuspaikka ' + esc(t.tarjousnro || '') + ' Procountorissa kirjanpitoa varten.</div>';
+      else h += '<div class="lt-rivi lt-info">🏷️ <b>Ei kuluissa – tarkista:</b> ' + esc(l.toimittaja) + ' lasku ' + esc(l.laskunro || '') + ' (' + fiPvm(l.pvm) + ', ' + buEuro(l.veroton) + ' alv 0) – ' + esc(l.ehdotus ? l.ehdotus.varmuus : 'mahdollinen') + ' tälle projektille' + (perusteet.length ? ': ' + esc(perusteet.join('; ')) : '') + '. Jos kuuluu tälle projektille, lisää kustannuspaikka ' + esc(t.tarjousnro || '') + ' Procountorissa.</div>';
     });
     h += '</div>';
   }
