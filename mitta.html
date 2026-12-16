@@ -1105,6 +1105,13 @@ function keraaPerustiedot() {
 
 function shareDoc() {
   var data = keraaPerustiedot();
+  // Rivi, jolle ei ole valittu tarjoushintaa eikä kirjoitettu kuvausta ("— Valitse —"): asiakas ja lasku näkisivät sen
+  // sellaisenaan (Lahti 14.12.2026: "? Valitse ?" laskulla 680). Kysytään ennen lähetystä. (16.12.2026)
+  var valitsematta = (data.rivit || []).map(function(r, i) { return { r: r, n: i + 1 }; }).filter(function(x) {
+    return x.r.maara && (!String(x.r.kuvaus || '').trim() || /^[\s—–\-?]*valitse[\s—–\-?]*$/i.test(String(x.r.kuvaus)));
+  });
+  if (valitsematta.length && !confirm('Riviltä ' + valitsematta.map(function(x) { return x.n + (x.r.selite ? ' (' + String(x.r.selite).split('\n')[0] + ')' : ''); }).join(', ') +
+      ' puuttuu kuvaus – nimikettä ei ole valittu.\n\nValitse rivin nimike tai kirjoita kuvaus ennen lähetystä. Lähetetäänkö silti?')) return;
   data.tila = 'lahetetty';
   data.lahetetty = new Date().toISOString();
 
@@ -2121,7 +2128,8 @@ function ylYhteenveto() {
   var val = t.rivit.filter(function(x) { return x.mukana; });
   var m3 = val.reduce(function(a, x) { return a + x.ylitys; }, 0), ost = val.reduce(function(a, x) { return a + x.ylitys * (x.hinta || 0); }, 0);
   var pros = t.th ? Number(t.th.hinta) : 12;
-  el.textContent = val.length ? 'Ylitys yhteensä ' + ylF(m3, 2) + ' m³ × ' + ylF(m3 ? ost / m3 * (1 + pros / 100) : 0, 2) + ' €/m³ (sis. ' + ylF(pros, 0) + ' %) = ' + ylF(ost * (1 + pros / 100), 2) + ' €' : '';
+  var m3p = Math.round(m3 * 2) / 2, hp = m3 ? Math.round(ost / m3 * (1 + pros / 100) * 100) / 100 : 0;
+  el.textContent = val.length ? 'Ylitys yhteensä ' + ylF(m3, 2) + ' m³ → laskutetaan ' + ylF(m3p, 1) + ' m³ (pyöristys 0,5 m³) × ' + ylF(hp, 2) + ' €/m³ (sis. ' + ylF(pros, 0) + ' %) = ' + ylF(m3p * hp, 2) + ' €' : '';
   var puuttuuHinta = val.some(function(x) { return x.hinta == null; });
   var b = document.getElementById('vrLisaaBtn'); if (puuttuuHinta) b.disabled = true;
 }
@@ -2143,8 +2151,10 @@ function ylLisaa() {
   // Rivi kuten laskuilla (Harri 11.12.2026, lasku 679): "Teoreettisen menekin ylittävä betonimassa" m³ × (m³-hinta + lisä-%),
   // jotta asiakas näkee kuutiot ja Procountorin tuote 022 tunnistuu. Laskelma valuittain selitteeseen.
   var pros = t.th ? Number(t.th.hinta) : 12;
-  var m3 = Math.round(val.reduce(function(a, x) { return a + x.ylitys; }, 0) * 100) / 100;
-  var m3Hinta = m3 ? ost / m3 : 0;
+  var m3Tarkka = Math.round(val.reduce(function(a, x) { return a + x.ylitys; }, 0) * 100) / 100;
+  var m3Hinta = m3Tarkka ? ost / m3Tarkka : 0;
+  // Laskutettava määrä pyöristetään 0,5 m³:n tarkkuuteen (BC Floorsin käytäntö 16.12.2026); valukohtaiset luvut selitteessä tarkkoina
+  var m3 = Math.round(m3Tarkka * 2) / 2;
   var hinta = Math.round(m3Hinta * (1 + pros / 100) * 100) / 100;
   var id = saneluVapaaRivi(), tr = document.getElementById('row_' + id);
   var pvmEl = document.getElementById('pvm');
@@ -2152,7 +2162,7 @@ function ylLisaa() {
   asetaKuvaus(id, 'Teoreettisen menekin ylittävä betonimassa');
   saneluTulostusTeksti(id);
   asetaYksikko(document.getElementById('unit_' + id), 'm³');
-  var q = document.getElementById('qty_' + id); if (q) q.value = m3.toFixed(2);
+  var q = document.getElementById('qty_' + id); if (q) q.value = m3.toFixed(1);
   var pr = document.getElementById('price_' + id); if (pr) pr.value = hinta.toFixed(2);
   asetaSelite(id, ['Betoni ' + ylF(m3Hinta, 2) + ' €/m³ + ' + ylF(pros, 0) + ' % = ' + ylF(hinta, 2) + ' €/m³'].concat(val.slice().reverse().map(function(x) {
     var rt = x.v.rakennetyyppi || {};
