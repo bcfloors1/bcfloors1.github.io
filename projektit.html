@@ -2893,19 +2893,39 @@ function tallennaPdfSharePointiin(projektiId, alikansio, nimi, pdfDoc) {
 
 // Procountor-lasku (automaatio tai Claude-liitin): "Lasku 712 luonnoksena" + tarkistettavat kohdat title-tekstissä.
 // Uusin lasku näytetään; testiympäristön lasku merkitään (testi). Virhe näytetään punaisena.
+// Laskun tila Procountorista (yöajo / "Hae Procountorista" lukee mittakirjojen laskujen tilan, 16.12.2026)
+var MK_LASKU_TILAT = {
+  UNFINISHED: ['luonnoksena', 'sininen'], NOT_SENT: ['hyväksytty, lähettämättä', 'keltainen'],
+  SENT: ['lähetetty', 'harmaa'], RECEIVED: ['lähetetty', 'harmaa'], VERIFIED: ['lähetetty', 'harmaa'], APPROVED: ['lähetetty', 'harmaa'], STARTED: ['lähetetty', 'harmaa'], OVERDUE: ['erääntynyt', 'punainen'],
+  PARTLY_PAID: ['osittain maksettu', 'harmaa'], PAYMENT_DENIED: ['maksu hylätty', 'punainen'],
+  PAID: ['maksettu ✓', 'vihrea'], MARKED_PAID: ['maksettu ✓', 'vihrea'], PAYMENT_SENT_TO_BANK: ['maksettu ✓', 'vihrea'], PAYMENT_TRANSACTION_SENT: ['maksettu ✓', 'vihrea'],
+  INVALIDATED: ['mitätöity', 'punainen']
+};
+var MK_LASKU_VARIT = {
+  sininen: 'background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe', keltainen: 'background:#fefce8;color:#a16207;border:1px solid #fde68a',
+  harmaa: 'background:#f8fafc;color:#475569;border:1px solid #e2e8f0', vihrea: 'background:#f0fdf4;color:#15803d;border:1px solid #bbf7d0',
+  punainen: 'background:#fef2f2;color:#b91c1c;border:1px solid #fecaca'
+};
 function mkLaskuMerkki(mk) {
-  var l = (mk.procountorLaskut || []).slice(-1)[0];
+  var kaikki = mk.procountorLaskut || [];
+  var voimassa = kaikki.filter(function(x) { return x && x.tila !== 'INVALIDATED'; });
+  var l = (voimassa.length ? voimassa : kaikki).slice(-1)[0];
   if (l) {
-    var t = ['Keskeneräinen lasku Procountorissa' + (l.ymparisto === 'testi' ? ' (testiympäristö)' : '') + ' – tarkista, hyväksy ja lähetä Procountorissa',
+    var tt = MK_LASKU_TILAT[l.tila] || (l.tila ? [String(l.tila).toLowerCase(), 'harmaa'] : MK_LASKU_TILAT.UNFINISHED);
+    var luonnos = !l.tila || l.tila === 'UNFINISHED';
+    var pv = l.tilaMuuttui && !luonnos ? ' ' + l.tilaMuuttui.slice(8, 10).replace(/^0/, '') + '.' + l.tilaMuuttui.slice(5, 7).replace(/^0/, '') + '.' : '';
+    var t = [(luonnos ? 'Keskeneräinen lasku Procountorissa – tarkista, hyväksy ja lähetä Procountorissa' : 'Lasku Procountorissa: ' + tt[0] + (l.tilaMuuttui ? ' (havaittu ' + vrFiPvm(l.tilaMuuttui) + ')' : '')) + (l.ymparisto === 'testi' ? ' (testiympäristö)' : ''),
       l.luotu ? 'Luotu ' + new Date(l.luotu).toLocaleString('fi-FI') + (l.luoja ? ' (' + l.luoja + ')' : '') : '',
-      l.liite === false ? 'Mittakirjaa ei ole liitteenä' : ''].concat((l.tarkista || []).map(function(x) { return '• ' + x; })).filter(Boolean).join('\n');
-    return '<span class="mk-badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe" title="' + esc(t) + '">🧾 Lasku ' + esc(l.laskunro || l.laskuId || '') + ' luonnoksena' +
-      (l.ymparisto === 'testi' ? ' (testi)' : '') + ((l.tarkista || []).length ? ' · tarkista ' + l.tarkista.length : '') + '</span>';
+      l.tilaHaettu ? 'Tila haettu ' + new Date(l.tilaHaettu).toLocaleString('fi-FI') : '',
+      luonnos && l.liite === false ? 'Mittakirjaa ei ole liitteenä' : ''].concat(luonnos ? (l.tarkista || []).map(function(x) { return '• ' + x; }) : []).filter(Boolean).join('\n');
+    return '<span class="mk-badge" style="' + MK_LASKU_VARIT[tt[1]] + '" title="' + esc(t) + '">🧾 Lasku ' + esc(l.laskunro || l.laskuId || '') + ' ' + esc(tt[0]) + esc(pv) +
+      (l.ymparisto === 'testi' ? ' (testi)' : '') + (luonnos && (l.tarkista || []).length ? ' · tarkista ' + l.tarkista.length : '') + '</span>';
   }
   if (mk.laskuVirhe) return '<span class="mk-badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca" title="' + esc('Automaattinen lasku epäonnistui ' + (mk.laskuVirhe.aika ? new Date(mk.laskuVirhe.aika).toLocaleString('fi-FI') : '') + ': ' + (mk.laskuVirhe.viesti || '')) + '">🧾 Lasku epäonnistui</span>';
   if (mk.laskuKaynnissa) return '<span class="mk-badge" style="background:#f8fafc;color:#475569;border:1px solid #e2e8f0">🧾 Laskua tehdään…</span>';
   return '';
 }
+function vrFiPvm(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? +m[3] + '.' + +m[2] + '.' + m[1] : ''; }
 
 function mkSpNappi(mk) {
   var sp = mk.sharepoint && mk.sharepoint.tallennettu;
