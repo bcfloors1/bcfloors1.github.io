@@ -2039,7 +2039,19 @@ function ylHinnatLaskuista(laskut) {
     var lisaHinta = lisat.reduce(function(a, r) { var v = ylNum(r.veroton); return a + (v != null ? v : yks(r) * (ylNum(r.maara) || 0)); }, 0) / q; // painotettu: lisä voi koskea vain osaa betonista (esim. XF4 8 m³ / 118 m³)
     var pumppu = (x.rivit || []).filter(function(r) { return bet.indexOf(r) < 0 && /pump|linja/i.test(r.tuote || ''); });
     var pumppuHinta = pumppu.reduce(function(a, r) { var v = ylNum(r.veroton); return a + (v != null ? v : (ylNum(r.hinta) || 0) * (ylNum(r.maara) || 0)); }, 0) / q;
-    l.push({ pvm: x.pvm || '', toimittaja: x.toimittaja || '', laskunro: x.laskunro || '', m3: q, betoni: betHinta, lisat: lisaHinta, pumppu: pumppuHinta, hinta: betHinta + lisaHinta + pumppuHinta, lisaNimet: lisat.map(function(r) { return r.tuote; }) });
+    // Valupäiväkohtainen hinta (18.12.2026): Mäki-Rekola merkitsee betonirivin toimituspäivän tuotekoodiin tai nimeen
+    // ("15.12.2026 - Lattiabetonia …"). Laskulla voi olla eri betonilaatuja (tavallinen / NP / kuidulla) eri päiville,
+    // joten valulle käytetään sen päivän riviä eikä laskun keskiarvoa. Lisät ja pumppaus laskun €/m³-keskiarvona.
+    var paivat = {};
+    bet.forEach(function(r) {
+      var m = /(\d{1,2})\.(\d{1,2})\.(20\d{2})/.exec(String(r.koodi || '') + ' ' + String(r.tuote || ''));
+      if (!m) return;
+      var iso = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+      var p = paivat[iso] || (paivat[iso] = { m3: 0, eur: 0 });
+      p.m3 += ylNum(r.maara); p.eur += yks(r) * ylNum(r.maara);
+    });
+    Object.keys(paivat).forEach(function(k) { var p = paivat[k]; p.betoni = p.eur / p.m3; p.hinta = p.betoni + lisaHinta + pumppuHinta; });
+    l.push({ pvm: x.pvm || '', toimittaja: x.toimittaja || '', laskunro: x.laskunro || '', m3: q, betoni: betHinta, lisat: lisaHinta, pumppu: pumppuHinta, hinta: betHinta + lisaHinta + pumppuHinta, lisaNimet: lisat.map(function(r) { return r.tuote; }), paivat: paivat });
   });
   return l;
 }
@@ -2085,7 +2097,10 @@ function avaaYlitys() {
       var rt = v.rakennetyyppi || {};
       var paks = ylNum(rt.paksuus) || ylNum(rtPaksuus[rt.tunnus]);
       var tot = ylNum((v.kuormakirjaYhteenveto || {}).toteutunutM3) || ylNum((v.poytakirja || {}).totBetoniM3);
-      return { v: v, mk: laskutettu[v._id] || null, m2: ylNum(v.m2), paksuus: paks, toteutunut: tot, hinta: vrTila.oletusHinta, mukana: false };
+      // Valun oma hinta ostolaskun saman päivän betoniriviltä, muuten keskiarvo
+      var oma = null;
+      vrTila.hinnat.forEach(function(h) { var p = h.paivat && h.paivat[v.pvm]; if (p && !oma) oma = { hinta: Math.round(p.hinta * 100) / 100, lahde: 'lasku ' + h.laskunro + ': ' + ylF(p.betoni, 2) + (h.lisat ? ' + lisät ' + ylF(h.lisat, 2) : '') + (h.pumppu ? ' + pumppaus ' + ylF(h.pumppu, 2) : '') + ' €/m³' }; });
+      return { v: v, mk: laskutettu[v._id] || null, m2: ylNum(v.m2), paksuus: paks, toteutunut: tot, hinta: oma ? oma.hinta : vrTila.oletusHinta, hintaLahde: oma ? oma.lahde : (vrTila.oletusHinta != null ? 'keskiarvo – valupäivälle ei laskuriviä' : ''), mukana: false };
     });
     ylLaske(true);
     ylPiirra();
@@ -2114,7 +2129,7 @@ function ylPiirra() {
       '<b>' + vrFi(v.pvm) + '</b> · ' + saneluEsc(ylNimi(rt.tunnus, v.valualue) || 'valu') +
       '<div class="vr-meta">' + (x.puuttuu ? '<span class="vr-varoitus">' + saneluEsc(x.puuttuu) + '</span>'
         : ylF(x.m2, 0) + ' m² × ' + ylF(x.paksuus, 0) + ' mm' + (t.hukka ? ' + ' + ylF(t.hukka, 1) + ' %' : '') + ' = ' + ylF(x.teor, 1) + ' m³ · toteutunut ' + ylF(x.toteutunut, 1) + ' m³ · <b>ylitys ' + ylF(x.ylitys, 2) + ' m³</b>') + '</div>' +
-      (!x.puuttuu && x.ylitys > 0 ? '<div class="vr-meta">€/m³ <input type="number" step="0.01" data-ylh="' + i + '" style="width:80px" value="' + (x.hinta != null ? x.hinta.toFixed(2) : '') + '"> = ' + (x.hinta != null ? ylF(x.ylitys * x.hinta, 2) + ' €' : '–') + '</div>' : '') +
+      (!x.puuttuu && x.ylitys > 0 ? '<div class="vr-meta">€/m³ <input type="number" step="0.01" data-ylh="' + i + '" style="width:80px" value="' + (x.hinta != null ? x.hinta.toFixed(2) : '') + '"> = ' + (x.hinta != null ? ylF(x.ylitys * x.hinta, 2) + ' €' : '–') + '</div>' + (x.hintaLahde ? '<div class="vr-meta" style="font-size:.85em;opacity:.75">' + saneluEsc(x.hintaLahde) + '</div>' : '') : '') +
       (x.mk ? '<div class="vr-meta">Jo laskutettu mittakirjassa ' + saneluEsc(x.mk.pvm || '') + '</div>' : '') +
       '</div></label>';
   });
