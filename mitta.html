@@ -2097,10 +2097,17 @@ function avaaYlitys() {
       var rt = v.rakennetyyppi || {};
       var paks = ylNum(rt.paksuus) || ylNum(rtPaksuus[rt.tunnus]);
       var tot = ylNum((v.kuormakirjaYhteenveto || {}).toteutunutM3) || ylNum((v.poytakirja || {}).totBetoniM3);
-      // Valun oma hinta ostolaskun saman päivän betoniriviltä, muuten keskiarvo
+      // Valun oma hinta ostolaskun saman päivän betoniriviltä (ei muiden päivien keskiarvoa)
       var oma = null;
       vrTila.hinnat.forEach(function(h) { var p = h.paivat && h.paivat[v.pvm]; if (p && !oma) oma = { hinta: Math.round(p.hinta * 100) / 100, lahde: 'lasku ' + h.laskunro + ': ' + ylF(p.betoni, 2) + (h.lisat ? ' + lisät ' + ylF(h.lisat, 2) : '') + (h.pumppu ? ' + pumppaus ' + ylF(h.pumppu, 2) : '') + ' €/m³' }; });
-      return { v: v, mk: laskutettu[v._id] || null, m2: ylNum(v.m2), paksuus: paks, toteutunut: tot, hinta: oma ? oma.hinta : vrTila.oletusHinta, hintaLahde: oma ? oma.lahde : (vrTila.oletusHinta != null ? 'keskiarvo – valupäivälle ei laskuriviä' : ''), mukana: false };
+      // Lasku ilman päivättyjä rivejä (esim. Schwenk, Rudus): kattaa valut enintään 31 pv ennen laskun päivää; lähin myöhempi lasku
+      if (!oma && v.pvm) {
+        var ehd = vrTila.hinnat.filter(function(h) { return (!h.paivat || !Object.keys(h.paivat).length) && h.pvm && h.pvm >= v.pvm && (Date.parse(h.pvm) - Date.parse(v.pvm)) <= 31 * 864e5; })
+          .sort(function(a, b) { return a.pvm.localeCompare(b.pvm); })[0];
+        if (ehd) oma = { hinta: Math.round(ehd.hinta * 100) / 100, lahde: 'lasku ' + ehd.laskunro + ' ' + vrFi(ehd.pvm) + ' (ei päiväkohtaisia rivejä): ' + ylF(ehd.betoni, 2) + (ehd.lisat ? ' + lisät ' + ylF(ehd.lisat, 2) : '') + (ehd.pumppu ? ' + pumppaus ' + ylF(ehd.pumppu, 2) : '') + ' €/m³' };
+      }
+      return { v: v, mk: laskutettu[v._id] || null, m2: ylNum(v.m2), paksuus: paks, toteutunut: tot, hinta: oma ? oma.hinta : null, hintaLahde: oma ? oma.lahde : 'Valupäivän betonilaskua ei vielä ole – odota laskua tai kirjoita hinta käsin', mukana: false };
+      // Ei keskiarvoa muilta päiviltä (18.12.2026, Lari): ilman saman päivän laskuriviä hintaa ei arvata, eikä valua esivalita
     });
     ylLaske(true);
     ylPiirra();
@@ -2119,7 +2126,7 @@ function ylPiirra() {
   var t = vrTila, h = '';
   h += '<div class="vr-meta" style="margin-bottom:8px">' + saneluEsc(t.hukkaPeruste || '') + ' · Hukka <input type="number" id="ylHukka" step="0.5" min="0" style="width:60px" value="' + t.hukka + '"> %</div>';
   h += '<div class="vr-meta" style="margin-bottom:8px">' + (t.hinnat.length
-    ? 'm³-hinta ostolaskuilta (' + saneluEsc(t.ymparisto) + '): ' + t.hinnat.map(function(x) { return saneluEsc((x.toimittaja || '') + ' ' + (x.laskunro ? 'lasku ' + x.laskunro + ' ' : '') + (x.pvm ? vrFi(x.pvm) + ' ' : '') + ylF(x.betoni, 2) + (x.lisat ? ' + lisät ' + ylF(x.lisat, 2) : '') + (x.pumppu ? ' + pumppaus ' + ylF(x.pumppu, 2) : '') + ' = ' + ylF(x.hinta, 2) + ' €/m³'); }).join(' · ') + (t.oletusHinta != null ? ' → keskiarvo <b>' + ylF(t.oletusHinta, 2) + ' €/m³</b>' : '')
+    ? 'm³-hinta ostolaskuilta (' + saneluEsc(t.ymparisto) + '): ' + t.hinnat.map(function(x) { return saneluEsc((x.toimittaja || '') + ' ' + (x.laskunro ? 'lasku ' + x.laskunro + ' ' : '') + (x.pvm ? vrFi(x.pvm) + ' ' : '') + ylF(x.betoni, 2) + (x.lisat ? ' + lisät ' + ylF(x.lisat, 2) : '') + (x.pumppu ? ' + pumppaus ' + ylF(x.pumppu, 2) : '') + ' = ' + ylF(x.hinta, 2) + ' €/m³'); }).join(' · ') + ''
     : '<span class="vr-varoitus">Projektin ostolaskuilta ei löytynyt betonin m³-hintaa – kirjoita hinta valuille.</span>') + '</div>';
   if (!t.th) h += '<div class="vr-meta vr-varoitus" style="margin-bottom:8px">Tarjoushinnoissa ei ole teoreettisen menekin ylityksen %-riviä – rivi tehdään käsin kirjoitetulla kuvauksella ja 12 %:lla.</div>';
   if (!t.rivit.length) h += '<div class="sanelu-tila">Projektilla ei ole tehtyjä valuja.</div>';
