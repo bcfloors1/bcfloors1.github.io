@@ -1032,6 +1032,18 @@ function asetaTuote(radioNimi, tuote) {
   return true;
 }
 
+// Tuote, jota projektin perustiedoissa ei ole (esim. jälkihoitoaine): saman projektin edellisen pöytäkirjan tuote (18.12.2026).
+// Vain tyhjään valikkoon; Ei-valinta tyhjentää sen myöhemmin kuten ennenkin.
+function taytaTuotteetEdellisista(p, valut) {
+  var pk = valut.map(function(v) { return v.poytakirja || v.poytakirjaPoistettu; }).filter(Boolean)
+    .sort(function(a, b) { return String(b.tallennettu || '').localeCompare(String(a.tallennettu || '')); });
+  [['sirote', 'sirote', 'siroteTuote'], ['valihoito', 'valihoitoaine', 'valihoitoTuote'], ['jalkihoito', 'jalkihoitoaine', 'jalkihoitoTuote']].forEach(function(t) {
+    if (p[t[1]]) return;
+    var x = pk.filter(function(k) { return k[t[2]]; })[0];
+    if (x) asetaTuote(t[0], x[t[2]]);
+  });
+}
+
 // Projektin perustiedoista: tuotteet ja pölynsidonta (vain tyhjiin kenttiin; tarkistetaan ennen ZIP:iä)
 function taytaProjektista(p) {
   if (!p) return;
@@ -1084,6 +1096,7 @@ function paivitaValuValinta(projektiId) {
     snap.forEach(function(d) { var v = d.data(); v._id = d.id; lista.push(v); });
     lista.sort(function(a, b) { return (b.pvm || '').localeCompare(a.pvm || ''); });
     if (!lista.length) { sel.innerHTML = '<option value="">— Ei valuja tälle projektille —</option>'; return; }
+    taytaTuotteetEdellisista(projektitData[projektiId] || {}, lista);
     lista.forEach(function(v) {
       var k = v.kuittaus || {};
       var tila = v.lukittu ? 'lukittu' : (k.tallennettu && k.valmis === false ? 'kesken, puuttuu ' + ((k.puuttuu || []).length || '?') : (k.tallennettu ? 'kuitattu' : (k.pintaAlkoi ? 'pintatyö käynnissä' : 'ei kuittausta')));
@@ -2003,7 +2016,7 @@ Palauta VAIN JSON ilman muuta tekstiä:
 function palvelinTeksti(pt) {
   var r = ['SKANNATTU KUORMAKIRJA (luettu valmiiksi)', 'Toimittaja: ' + (pt.toimittaja || '')];
   (pt.kuormat || []).forEach(function(k) {
-    r.push('Lähete ' + (k.nro || '') + (k.pvm ? ' ' + k.pvm : '') + ': ' + String(k.m3).replace('.', ',') + ' m3; betoni: ' + (k.betoni || '') + (k.lisaaineet ? '; lisäaineet: ' + k.lisaaineet : '') +
+    r.push('Lähete ' + (k.nro || '') + (k.pvm ? ' ' + k.pvm : '') + ': ' + String(k.m3).replace('.', ',') + ' m3; betoni: ' + (k.betoni || '') + (k.lisaaineet ? '; lisäaineet: ' + k.lisaaineet : '') + (k.kuitu ? '; kuitu: ' + k.kuitu : '') +
       (k.saapui ? '; saapui ' + k.saapui : '') + (k.lahti ? '; lähti ' + k.lahti : ''));
   });
   if (pt.pumppu) r.push('Pumppulähete (ei betonikuorma): saapui ' + (pt.pumppu.saapui || '?') + ', loppu ' + (pt.pumppu.loppu || '?') + (pt.pumppu.m3 ? ', pumpattu ' + pt.pumppu.m3 + ' m3' : ''));
