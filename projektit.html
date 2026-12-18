@@ -2023,7 +2023,6 @@ function piirraBudjetti(id) {
   h += budjLisatHtml(t);
   h += budjLaskutHtml(t);
   el.innerHTML = h;
-  varastoTiliMuuttui(id);
 }
 
 // Kate-kortti (18.12.2026): toteutunut kate = myynti (lähetetyt + allekirjoitetut mittakirjat) − ostolaskujen kulut.
@@ -2046,7 +2045,7 @@ function budjVarastoHtml(id, t) {
     h += '</tbody></table>';
   }
   h += '<div class="bu-varasto-lomake" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px">' +
-    '<select id="vr-tili-' + id + '" onchange="varastoTiliMuuttui(\'' + id + '\')">' + tilit.map(function(x) {
+    '<select id="vr-tili-' + id + '" onchange="varastoTiliMuuttui(\'' + id + '\')"><option value="">— Valitse tili —</option>' + tilit.map(function(x) {
       return '<option value="' + esc(x.tili) + '" data-nimi="' + esc(x.nimi || '') + '" data-avoin="' + Math.max(0, Math.round(((x.budjetti || 0) - (x.toteuma || 0)) * 100) / 100) + '">' + esc(x.tili + ' ' + (x.nimi || '')) + ' (budjetti ' + buEuro(x.budjetti) + ')</option>';
     }).join('') + '</select>' +
     '<input id="vr-nimi-' + id + '" oninput="this.dataset.kasin=1" placeholder="Kulu, esim. Sirote" style="width:150px">' +
@@ -2059,6 +2058,7 @@ function varastoTiliMuuttui(id) {
   var sel = document.getElementById('vr-tili-' + id), o = sel && sel.selectedOptions[0];
   if (!o) return;
   var n = document.getElementById('vr-nimi-' + id), sm = document.getElementById('vr-summa-' + id);
+  if (!sel.value) { if (n && !n.dataset.kasin) n.value = ''; if (sm && !sm.dataset.kasin) sm.value = ''; return; }
   if (n && !n.dataset.kasin) n.value = o.dataset.nimi || '';
   if (sm && !sm.dataset.kasin) sm.value = o.dataset.avoin || '';
 }
