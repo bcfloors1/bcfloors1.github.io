@@ -963,7 +963,7 @@ function updateTotal() {
   var sum = 0;
   document.querySelectorAll('.calc').forEach(function(cell) {
     if (cell.id !== 'totalCell') {
-      var txt = cell.textContent.replace(' €','').replace(/\s/g,'').replace(',','.');
+      var txt = cell.textContent.replace(' €','').replace(/\s/g,'').replace(/\u2212/g, '-').replace(',','.'); // fi-FI muotoilee negatiivisen luvun miinusmerkillä U+2212 (hyvitysrivit, 18.12.2026)
       var val = parseFloat(txt);
       if (!isNaN(val)) sum += val;
     }
