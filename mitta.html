@@ -1462,6 +1462,9 @@ function palautaLuonnos(l) {
     if (id.indexOf('ylitys_') === 0) { var tr3 = document.getElementById('row_' + id.slice(7)); if (tr3) tr3.dataset.ylitys = l.kentat[id]; return; }
     if (id.indexOf('ostot_') === 0) { var tr4 = document.getElementById('row_' + id.slice(6)); if (tr4) tr4.dataset.ostot = l.kentat[id]; return; }
     var el = document.getElementById(id);
+    // Kuvaus, jota ei ole tarjoushintojen valikossa (esim. "Teoreettisen menekin ylittävä betonimassa"): tekstikentäksi,
+    // muuten valikon arvo jäisi tyhjäksi (18.12.2026)
+    if (el && el.tagName === 'SELECT' && id.indexOf('desc_') === 0 && l.kentat[id] && ![].some.call(el.options, function(o) { return o.value === l.kentat[id]; })) { asetaKuvaus(id.slice(5), l.kentat[id]); return; }
     if (el) el.value = id.indexOf('price_') === 0 ? hintaKahdella(l.kentat[id]) : l.kentat[id];
   });
   if (l.sig1) {
