@@ -1991,7 +1991,7 @@ function piirraBudjetti(id) {
     '<div class="bu-kortti"><div class="bu-k-otsikko">Myynti (mittakirjat)</div><div class="bu-k-arvo">' + buEuro(myynti) + '</div><div class="bu-k-ala">budjetti ' + buEuro(b.liikevaihto) + ' · ' + buPros(b.liikevaihto ? 100 * myynti / b.liikevaihto : null) + '</div></div>' +
     '<div class="bu-kortti"><div class="bu-k-otsikko">Kulut (ostolaskut)</div><div class="bu-k-arvo">' + buEuro(v.kulutToteuma) + '</div><div class="bu-k-ala">budjetti ' + buEuro(b.kulut) + ' · ' + buPros(v.kulutKaytetty) + '</div></div>' +
     '<div class="bu-kortti"><div class="bu-k-otsikko">Valettu</div><div class="bu-k-arvo">' + buLuku(e.valettuM2) + ' m²</div><div class="bu-k-ala">/ ' + buLuku(b.pintaAla) + ' m² · ' + buPros(e.valmiusPros) + '</div></div>' +
-    '<div class="bu-kortti"><div class="bu-k-otsikko">Kate (budjetti)</div><div class="bu-k-arvo">' + buPros(b.katePros) + '</div><div class="bu-k-ala">' + buEuro(b.kate) + '</div></div>' +
+    buKateKortti(b, v, myynti) +
     '</div>';
   // Ryhmät: budjetti, odotettu tässä vaiheessa (budjetti × valmius), toteuma
   var rivi = function(nimi, bud, odo, tot, yht) {
@@ -2013,6 +2013,7 @@ function piirraBudjetti(id) {
     tilit.forEach(function(x) { h += '<tr><td>' + esc(x.tili + ' ' + (x.nimi || '')) + '</td><td>' + buEuro(x.budjetti) + '</td><td>' + buEuro(x.toteuma) + '</td></tr>'; });
     h += '</tbody></table></div></details>';
   }
+  h += budjVarastoHtml(id, t);
   // Betoni: laskelman m³ vs kuormakirjat
   if (b.betoniM3) h += '<div class="bu-huom">Betoni: laskelmassa ' + buLuku(b.betoniM3, 1) + ' m³ (sis. hukka), kuormakirjojen mukaan toteutunut ' + buLuku(e.betoniM3, 1) + ' m³ (' + (e.valuja || 0) + ' valua).</div>';
   // Lähde
@@ -2022,6 +2023,77 @@ function piirraBudjetti(id) {
   h += budjLisatHtml(t);
   h += budjLaskutHtml(t);
   el.innerHTML = h;
+  varastoTiliMuuttui(id);
+}
+
+// Kate-kortti (18.12.2026): toteutunut kate = myynti (lähetetyt + allekirjoitetut mittakirjat) − ostolaskujen kulut.
+// Ostolaskut tulevat viiveellä ja omat palkat puuttuvat, joten toteuma on yläraja; "arvio" käyttää kuluina vähintään
+// odotettua (budjetti × valmius). Ilman myyntiä näytetään budjetin kate kuten ennen.
+// Varastosta katetut kulut (18.12.2026): kulu, josta ei tule ostolaskua (esim. sirote vanhoista ylijäämistä).
+// Tallennetaan projektille (projects.varastosta); palvelin lisää summan toteumaan tilille, joten ryhmät, kate ja arvio täsmäävät.
+function budjVarastoHtml(id, t) {
+  var rivit = t.varastosta || [], v = t.vertailu || {};
+  var tilit = (v.tilit || []).filter(function(x) { return x.budjetti > 0; });
+  var h = '<details' + (rivit.length ? ' open' : '') + '><summary>Varastosta katetut kulut' + (rivit.length ? ' (' + buEuro(v.varastosta) + ')' : '') + '</summary><div class="pk-list">';
+  h += '<div class="bu-huom" style="margin-top:0">Kulu, josta ei tule ostolaskua (esim. sirote vanhoista ylijäämistä). Summa lisätään toteumaan valitulle tilille, jotta ryhmävertailu ja kate-arvio eivät odota laskua.</div>';
+  if (rivit.length) {
+    h += '<table class="bu-taulu"><thead><tr><th>Tili</th><th style="text-align:left">Kulu</th><th>Summa</th><th></th></tr></thead><tbody>';
+    rivit.forEach(function(x) {
+      h += '<tr><td>' + esc(x.tili) + '</td><td style="text-align:left">' + esc(x.nimike) + (x.selite ? '<div style="font-size:.85em;color:#64748b">' + esc(x.selite) + '</div>' : '') +
+        (x.merkitsija ? '<div style="font-size:.8em;color:#94a3b8">' + esc(x.merkitsija.split('@')[0]) + (x.merkitty ? ' ' + fiPvm(x.merkitty) : '') + '</div>' : '') + '</td><td>' + buEuro(x.summa) + '</td>' +
+        '<td><button type="button" class="pk-mini" data-act="varastoPoista" data-id="' + id + '" data-vid="' + esc(x.id || '') + '" title="Poista">×</button></td></tr>';
+    });
+    h += '</tbody></table>';
+  }
+  h += '<div class="bu-varasto-lomake" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px">' +
+    '<select id="vr-tili-' + id + '" onchange="varastoTiliMuuttui(\'' + id + '\')">' + tilit.map(function(x) {
+      return '<option value="' + esc(x.tili) + '" data-nimi="' + esc(x.nimi || '') + '" data-avoin="' + Math.max(0, Math.round(((x.budjetti || 0) - (x.toteuma || 0)) * 100) / 100) + '">' + esc(x.tili + ' ' + (x.nimi || '')) + ' (budjetti ' + buEuro(x.budjetti) + ')</option>';
+    }).join('') + '</select>' +
+    '<input id="vr-nimi-' + id + '" oninput="this.dataset.kasin=1" placeholder="Kulu, esim. Sirote" style="width:150px">' +
+    '<input id="vr-summa-' + id + '" oninput="this.dataset.kasin=1" type="number" step="0.01" min="0" placeholder="€ alv 0" style="width:100px">' +
+    '<input id="vr-selite-' + id + '" placeholder="Selite, esim. vanhaa varastoa" style="flex:1;min-width:140px">' +
+    '<button type="button" class="pk-mini" data-act="varastoLisaa" data-id="' + id + '">+ Lisää</button></div>';
+  return h + '</div></details>';
+}
+function varastoTiliMuuttui(id) {
+  var sel = document.getElementById('vr-tili-' + id), o = sel && sel.selectedOptions[0];
+  if (!o) return;
+  var n = document.getElementById('vr-nimi-' + id), sm = document.getElementById('vr-summa-' + id);
+  if (n && !n.dataset.kasin) n.value = o.dataset.nimi || '';
+  if (sm && !sm.dataset.kasin) sm.value = o.dataset.avoin || '';
+}
+function varastoLisaa(id) {
+  var tili = (document.getElementById('vr-tili-' + id) || {}).value;
+  var nimike = ((document.getElementById('vr-nimi-' + id) || {}).value || '').trim();
+  var summa = parseFloat(String((document.getElementById('vr-summa-' + id) || {}).value || '').replace(',', '.'));
+  var selite = ((document.getElementById('vr-selite-' + id) || {}).value || '').trim();
+  if (!tili || !(summa > 0)) { alert('Valitse tili ja anna summa (€ alv 0).'); return; }
+  var x = { id: 'v' + Date.now().toString(36), tili: tili, nimike: nimike, summa: Math.round(summa * 100) / 100, selite: selite, merkitty: new Date().toISOString(), merkitsija: (firebase.auth().currentUser || {}).email || '' };
+  fbDb.collection('projects').doc(id).update({ varastosta: firebase.firestore.FieldValue.arrayUnion(x) })
+    .then(function() { naytaToast('Varastosta katettu kulu lisätty'); lataaBudjetti(id, true); })
+    .catch(function(e) { alert('Virhe: ' + e.message); });
+}
+function varastoPoista(id, vid) {
+  if (!confirm('Poistetaanko varastosta katettu kulu?')) return;
+  var ref = fbDb.collection('projects').doc(id);
+  ref.get().then(function(d) {
+    var lista = ((d.data() || {}).varastosta || []).filter(function(x) { return x.id !== vid; });
+    return ref.update({ varastosta: lista });
+  }).then(function() { lataaBudjetti(id, true); }).catch(function(e) { alert('Virhe: ' + e.message); });
+}
+
+function buKateKortti(b, v, myynti) {
+  if (!myynti) return '<div class="bu-kortti"><div class="bu-k-otsikko">Kate (budjetti)</div><div class="bu-k-arvo">' + buPros(b.katePros) + '</div><div class="bu-k-ala">' + buEuro(b.kate) + ' · toteuma, kun mittakirjoja on lähetetty</div></div>';
+  var kulut = v.kulutToteuma || 0, kate = myynti - kulut, pros = 100 * kate / myynti;
+  var arvioKulut = Math.max(kulut, v.kulutOdotettu || 0), arvioPros = 100 * (myynti - arvioKulut) / myynti;
+  var vari = b.katePros == null ? '' : (pros >= b.katePros ? '#15803d' : (pros < b.katePros - 5 ? '#b91c1c' : '#a16207'));
+  var title = 'Toteuma: myynti ' + buEuro(myynti) + ' − kulut ' + buEuro(kulut) + ' = ' + buEuro(kate) + '.\n' +
+    'Ostolaskut tulevat viiveellä eivätkä sisällä omia palkkoja ja km-korvauksia, joten toteuma on yläraja.\n' +
+    'Arvio: kuluina vähintään odotettu (budjetti × valmius) ' + buEuro(arvioKulut) + ' → ' + buPros(arvioPros) + '.';
+  return '<div class="bu-kortti" title="' + esc(title) + '"><div class="bu-k-otsikko">Kate (toteuma)</div>' +
+    '<div class="bu-k-arvo"' + (vari ? ' style="color:' + vari + '"' : '') + '>' + buPros(pros) + '</div>' +
+    '<div class="bu-k-ala">' + buEuro(kate) + ' · budjetti ' + buPros(b.katePros) + '</div>' +
+    (arvioKulut > kulut ? '<div class="bu-k-ala">arvio odotetuilla kuluilla ' + buPros(arvioPros) + '</div>' : '') + '</div>';
 }
 
 function nayttoMerkki(el, n, teksti) { if (!el) return; el.textContent = teksti; el.hidden = !n; }
@@ -2191,6 +2263,8 @@ document.addEventListener('click', function(e) {
   else if (act === 'tab') vaihdaValilehti(id, el.dataset.tab);
   else if (act === 'lueBudjetti') lueBudjetti(id, el);
   else if (act === 'paivitaBudjettiNakyma') lataaBudjetti(id, true);
+  else if (act === 'varastoLisaa') varastoLisaa(id);
+  else if (act === 'varastoPoista') varastoPoista(id, el.dataset.vid);
   else if (act === 'haeProcountorNyt') haeProcountorNyt(el, id);
   else if (act === 'avaaTab') { toggleKortti(id, true); vaihdaValilehti(id, el.dataset.tab); }
   else if (act === 'naytaKaikki') { pkKaikki[id + ':' + el.dataset.lista] = el.dataset.kaikki === '1'; paivitaKortti(id); }
@@ -2307,12 +2381,34 @@ function avaaDokumentti(projektinId, dokId) {
 }
 
 // ── Poista dokumenttirivi ──
+// Betonointipöytäkirjan poisto avaa myös valun lukituksen (18.12.2026): valulle tallennetut pöytäkirjan tiedot
+// (poytakirja) siirretään kenttään poytakirjaPoistettu, jotta valu näkyy "pöytäkirja tekemättä" ja pöytäkirjan voi tehdä uudelleen.
 function poistaDokumentti(projektinId, dokId) {
-  if (!confirm('Poistetaanko dokumentti? Tätä ei voi peruuttaa.')) return;
+  var dok = (Array.isArray(dokCache[projektinId]) ? dokCache[projektinId] : []).filter(function(d) { return d._id === dokId; })[0] || {};
+  var nimi = String(dok.nimi || '');
+  var valu = dok.tyyppi === 'betonointipoyrakirja' ? (Array.isArray(valuCache[projektinId]) ? valuCache[projektinId] : []).filter(function(v) {
+    var t = v.poytakirja && v.poytakirja.tiedosto;
+    return t && (nimi === t + '_poytakirja.pdf' || nimi.indexOf(t + '_') === 0 || 'poyta_' + String(t).replace(/[^A-Za-z0-9_-]/g, '_') === dokId);
+  })[0] : null;
+  var kysymys = valu
+    ? 'Poistetaanko betonointipöytäkirja ' + nimi + '?\n\nValun ' + fiPvmLyhyt(valu.pvm) + ' lukitus avataan, jotta pöytäkirjan voi tehdä uudelleen (vanhat pöytäkirjan tiedot jäävät valulle talteen).\n\nSharePointin kansiossa 4 Betonointipöytäkirjat olevat PDF ja ZIP poistetaan käsin.'
+    : 'Poistetaanko dokumentti? Tätä ei voi peruuttaa.';
+  if (!confirm(kysymys)) return;
   fbDb.collection('projects').doc(projektinId).collection('dokumentit').doc(dokId).delete()
-    .then(function() { naytaToast('🗑 Dokumentti poistettu'); return lataaProjektinDokumentit(projektinId); })
+    .then(function() {
+      if (!valu) return;
+      var nyt = new Date().toISOString(), kuka = (firebase.auth().currentUser || {}).email || '';
+      return fbDb.collection('valut').doc(valu._id).update({
+        lukittu: false,
+        poytakirjaPoistettu: Object.assign({}, valu.poytakirja, { poistettu: nyt, poistaja: kuka }),
+        poytakirja: firebase.firestore.FieldValue.delete(),
+        muokkaukset: firebase.firestore.FieldValue.arrayUnion({ kuka: kuka, aika: nyt, muutos: 'Betonointipöytäkirja ' + nimi + ' poistettu – lukitus avattu' })
+      }).then(function() { return lataaProjektinValut(projektinId); });
+    })
+    .then(function() { naytaToast(valu ? '🗑 Pöytäkirja poistettu – valun lukitus avattu' : '🗑 Dokumentti poistettu'); return lataaProjektinDokumentit(projektinId); })
     .catch(function(e) { alert('Virhe: ' + e.message); });
 }
+function fiPvmLyhyt(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? +m[3] + '.' + +m[2] + '.' + m[1] : (iso || ''); }
 
 // ── Projektin dokumentit (esim. betonointipöytäkirjat) ──
 function lataaProjektinDokumentit(projektinId) {
