@@ -1054,7 +1054,8 @@ function keraaRivitData() {
     var maara   = qtyEl   ? qtyEl.value   : '';
     var yksikko = unitEl  ? unitEl.value  : '';
     var hinta   = priceEl ? priceEl.value : '';
-    if (!kuvaus && !maara) return; // tyhjä rivi
+    if (/^[\s—–\-?]*valitse[\s—–\-?]*$/i.test(kuvaus)) kuvaus = ''; // valikon oletusteksti ei ole kuvaus (21.12.2026)
+    if (!kuvaus && !String(maara).trim()) return; // tyhjä rivi (myös "— Valitse —" ilman määrää)
     if (tr.dataset.lisa && !String(maara).trim()) return; // kopioitu lisärivi, jolle ei annettu määrää
     var seliteEl = tr.querySelector('textarea.selite');
     var selite = seliteEl ? seliteEl.value.trim() : '';
@@ -1138,6 +1139,7 @@ function tallennaLuonnosProjektipankkiin() {
     : fbDb2.collection('mittakirjat').add(data).then(function(ref) { luonnosDokumenttiId = ref.id; });
 
   promise.then(function() {
+    tyhjennaLuonnos(); // tallennettu Projektipankkiin → selaimen varmuuskopio ei ole enää "tallentamaton" (18.12.2026)
     naytaIlmoitus('📝 Luonnos tallennettu projektipankkiin', 'ok');
     if (btn) { btn.disabled = false; btn.textContent = '📝 Tallenna luonnos'; }
   }).catch(function(e) {
@@ -1427,6 +1429,7 @@ function keraaLuonnos() {
   var sig2 = document.getElementById('sig2');
   return {
     savedAt: new Date().toISOString(),
+    docId: vrNykyinenId() || null, // mihin mittakirjaan varmuuskopio kuuluu (tyhjä = uusi)
     rowCount: rowCount,
     kentat: kentat,
     sig1: (sig1 && sig1.classList.contains('has-sig')) ? sig1.toDataURL() : '',
@@ -1451,6 +1454,7 @@ function autotallennaLuonnos() {
 }
 
 function tyhjennaLuonnos() {
+  clearTimeout(luonnosAjastin); // odottava automaattitallennus ei saa kirjoittaa varmuuskopiota takaisin
   try { localStorage.removeItem(LUONNOS_AVAIN); } catch(e) {}
 }
 
@@ -1510,7 +1514,9 @@ document.addEventListener('DOMContentLoaded', function() {
       var raw = localStorage.getItem(LUONNOS_AVAIN);
       if (raw) {
         var l = JSON.parse(raw);
-        if (l && l.kentat && !onkoLuonnosTyhja(l)) naytaLuonnosBanneri(l);
+        // Banneri vain samalle mittakirjalle: avattu mittakirja (?muokkaa=) ↔ sen varmuuskopio, uusi ↔ uuden varmuuskopio
+        var auki = vrNykyinenId() || null;
+        if (l && l.kentat && !onkoLuonnosTyhja(l) && (l.docId || null) === auki) naytaLuonnosBanneri(l);
       }
     } catch(e) {}
   }, 500);
