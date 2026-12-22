@@ -2491,7 +2491,7 @@ function mkRiviHtml(projektinId, mk) {
     napit =
       '<button type="button" class="mk-btn mk-btn-outline" onclick="avaaLomake(\'' + pid + '\',\'' + mkId + '\')">Muokkaa</button>' +
       '<button type="button" class="mk-btn mk-btn-copy" onclick="kopioiMkLinkki(\'' + linkki + '\')">Kopioi linkki</button>' +
-      (mk.asiakasEmail ? '<button type="button" class="mk-btn mk-btn-copy" onclick="lahetaMuistutus(\'' + mkId + '\',\'' + linkki + '\')">Muistutus</button>' : '') +
+      '<button type="button" class="mk-btn mk-btn-copy" title="' + (mk.asiakasEmail ? 'Muistutus osoitteeseen ' + esc(mk.asiakasEmail) : 'Sähköposti puuttuu – kysytään ennen lähetystä') + '" onclick="lahetaMuistutus(\'' + mkId + '\',\'' + linkki + '\')">Muistutus</button>' +
       '<button type="button" class="mk-btn mk-btn-outline" onclick="mitatoiMittakirja(\'' + mkId + '\',\'' + pid + '\')">Mitätöi</button>' +
       trash;
   } else if (mk.tila === 'mitatoity') {
@@ -2546,22 +2546,37 @@ function lahetaMuistutus(mkId, linkki) {
   fbDb.collection('mittakirjat').doc(mkId).get().then(function(doc) {
     if (!doc.exists) { alert('Mittakirjaa ei löydy'); return; }
     var mk = doc.data();
-    if (!mk.asiakasEmail) {
-      alert('Asiakkaan sähköpostia ei ole tallennettu tähän mittakirjaan.');
-      return;
-    }
-    if (!confirm('Lähetetäänkö muistutus osoitteeseen ' + mk.asiakasEmail + '?')) return;
+    // 22.12.2026: nappi näkyy aina; jos sähköposti puuttuu (linkki lähetetty "Kopioi linkki" -napilla), kysytään ja tallennetaan mittakirjaan.
+    // Ehdotus: projektin yhteyshenkilö, jolla on sähköposti (mieluiten rooli työnjohtaja/mittakirjat).
+    var ehdotus = mk.asiakasEmail ? Promise.resolve(null) : (mk.projektiId ? fbDb.collection('projects').doc(mk.projektiId).get().then(function(pd) {
+      var yh = ((pd.exists && pd.data().yhteyshenkilot) || []).filter(function(y) { return y.email; });
+      var p = yh.filter(function(y) { return /mittakirj|työnjoht|tyonjoht/i.test(y.rooli || ''); })[0] || yh[0];
+      return p ? p.email : '';
+    }).catch(function() { return ''; }) : Promise.resolve(''));
+    ehdotus.then(function(oletus) {
+      var email = mk.asiakasEmail;
+      if (!email) {
+        email = (prompt('Mittakirjalle ei ole tallennettu asiakkaan sähköpostia.\nKenelle muistutus lähetetään?', oletus || '') || '').trim();
+        if (!email) return;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { alert('Tarkista sähköpostiosoite: ' + email); return; }
+        fbDb.collection('mittakirjat').doc(mkId).update({ asiakasEmail: email }).catch(function(e) { console.warn('asiakasEmail-tallennus', e); });
+        mk.asiakasEmail = email;
+      } else if (!confirm('Lähetetäänkö muistutus osoitteeseen ' + email + '?')) return;
+      laheta(mk);
+    });
+  });
+  function laheta(mk) {
     emailjs.send('service_0nh1aql', 'template_8zzbx9i', {
       asiakasEmail:    mk.asiakasEmail,
       tyomaa:          mk.tyomaa || '—',
       tilaaja:         mk.tilaaja || '—',
       linkki:          linkki
     }).then(function() {
-      naytaToast('🔔 Muistutus lähetetty!');
+      naytaToast('🔔 Muistutus lähetetty osoitteeseen ' + mk.asiakasEmail);
     }).catch(function(e) {
-      alert('Virhe: ' + e.message);
+      alert('Virhe: ' + (e && (e.text || e.message) || e));
     });
-  });
+  }
 }
 
 function avaaLomake(projektinId, mkId) {
