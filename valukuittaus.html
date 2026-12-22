@@ -62,6 +62,8 @@ input.puuttuu { border-color: #DC2626 !important; background: #FEF2F2 !important
 .kuvat { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .kuva { aspect-ratio: 1; border-radius: 10px; background: #DDE3EA; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #3D4A57; text-align: center; padding: 4px; }
 .kuva img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kuva.video { padding: 0; background: #0F172A; }
+.kuva video { width: 100%; height: 100%; object-fit: cover; display: block; background: #0F172A; }
 .kuva.virhe { background: #FEE2E2; color: #991B1B; }
 .lisaa-kuva { aspect-ratio: 1; border-radius: 10px; border: 2px dashed #94A3B8; background: #fff; color: #006CB1; font-size: 14px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
 .virheteksti { color: #B91C1C; font-size: 14px; text-align: center; }
@@ -93,7 +95,7 @@ input.puuttuu { border-color: #DC2626 !important; background: #FEF2F2 !important
   </div>
 </div>
 <main class="sisalto" id="sisalto"><div class="kortti keskella ohje">…</div></main>
-<input type="file" id="kuvaInput" accept="image/*" multiple hidden>
+<input type="file" id="kuvaInput" accept="image/*,video/*" multiple hidden>
 <div class="ilmoitus" id="ilmoitus" role="status"></div>
 
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
@@ -138,7 +140,7 @@ var T = {
     lampotilat: 'Lämpötilat (°C)', lampoAlku: 'Valun alussa', lampoLoppu: 'Valun lopussa', lampoPinta: 'Pintatyön aikana',
     lampoOhje: 'Sisäilman lämpötila valualueella.',
     havainnot: 'Havainnot', tarkennus: 'Tarkennus', saneluvinkki: 'Voit myös sanella näppäimistön mikrofonilla.',
-    kuvat: 'Kuvat', lisaaKuva: 'Lisää kuva', ladataan: 'Ladataan…', kuvaVirhe: 'Lataus epäonnistui',
+    kuvat: 'Kuvat ja videot', lisaaKuva: 'Lisää kuva tai video', ladataan: 'Ladataan…', kuvaVirhe: 'Lataus epäonnistui', videoOhje: 'Video enintään 200 Mt (noin 1 min). Pidä sivu auki, kunnes lataus on valmis.', videoIso: 'Video on liian suuri (yli 200 Mt) – kuvaa lyhyempi video.', videoita: 'videota',
     kirjaaja: 'Kirjaaja', nimiPh: 'Nimi', muistaa: 'Puhelin muistaa nimen seuraavalla kerralla.',
     tallenna: 'Tallenna', tallennetaan: 'Tallennetaan…', viimeksi: 'Tallennettu viimeksi klo ',
     kiitos: 'Kiitos, kuittaus tallennettu', yhteenveto: 'Yhteenveto', muokkaa: 'Muokkaa kuittausta',
@@ -172,7 +174,7 @@ var T = {
     lampotilat: 'Temperatuurid (°C)', lampoAlku: 'Betoneerimise alguses', lampoLoppu: 'Betoneerimise lõpus', lampoPinta: 'Pinnatöö ajal',
     lampoOhje: 'Siseõhu temperatuur valualal.',
     havainnot: 'Tähelepanekud', tarkennus: 'Täpsustus', saneluvinkki: 'Võid ka dikteerida klaviatuuri mikrofoniga.',
-    kuvat: 'Fotod', lisaaKuva: 'Lisa foto', ladataan: 'Laadin…', kuvaVirhe: 'Üleslaadimine ebaõnnestus',
+    kuvat: 'Fotod ja videod', lisaaKuva: 'Lisa foto või video', ladataan: 'Laadin…', kuvaVirhe: 'Üleslaadimine ebaõnnestus', videoOhje: 'Video kuni 200 MB (umbes 1 min). Hoia leht avatud, kuni üleslaadimine on lõppenud.', videoIso: 'Video on liiga suur (üle 200 MB) – filmi lühem video.', videoita: 'videot',
     kirjaaja: 'Täitja', nimiPh: 'Nimi', muistaa: 'Telefon jätab nime järgmiseks korraks meelde.',
     tallenna: 'Salvesta', tallennetaan: 'Salvestan…', viimeksi: 'Viimati salvestatud kell ',
     kiitos: 'Aitäh, kinnitus salvestatud', yhteenveto: 'Kokkuvõte', muokkaa: 'Muuda kinnitust',
@@ -396,11 +398,14 @@ function lomake() {
   (k.kuvat || []).forEach(function(kv, i) {
     h += '<div class="kuva"><img src="' + esc(kv.url) + '" alt="' + esc(t('kuvat') + ' ' + (i + 1)) + '" loading="lazy"></div>';
   });
+  (k.videot || []).forEach(function(vd) {
+    h += '<div class="kuva video"><video src="' + esc(vd.url) + '#t=0.1" controls playsinline preload="metadata"></video></div>';
+  });
   latauksessa.forEach(function(x) {
-    h += x.tila === 'virhe' ? '<div class="kuva virhe">' + esc(t('kuvaVirhe')) + '</div>' : '<div class="kuva">' + esc(t('ladataan')) + '</div>';
+    h += x.tila === 'virhe' ? '<div class="kuva virhe">' + esc(t('kuvaVirhe')) + '</div>' : '<div class="kuva"' + (x.video ? ' data-lataus="' + x.id + '"' : '') + '>' + esc(t('ladataan')) + (x.video ? '<br>🎥 ' + (x.pros || 0) + ' %' : '') + '</div>';
   });
   h += '<button type="button" class="lisaa-kuva" data-act="lisaaKuva">' + ICON_KAMERA + esc(t('lisaaKuva')) + '</button>';
-  h += '</div></div>';
+  h += '</div><div class="ohje">' + esc(t('videoOhje')) + '</div></div>';
 
   // Kirjaaja
   h += '<div class="kortti" style="gap:8px"><label class="osio" for="kirjaaja">' + esc(t('kirjaaja')) + '</label>' +
@@ -434,7 +439,7 @@ function yhteenveto() {
     r(t('pintamiehet'), k.pintamiehet != null ? k.pintamiehet : '–') +
     r(t('lampotilat'), [k.lampoAlku, k.lampoLoppu, k.lampoPinta].map(function(x) { return x == null ? '–' : String(x).replace('.', kieli === 'fi' ? ',' : '.'); }).join(' / ')) +
     r(t('havainnot'), hav || '–') +
-    r(t('kuvat'), (k.kuvat || []).length) +
+    r(t('kuvat'), (k.kuvat || []).length + ((k.videot || []).length ? ' + ' + (k.videot || []).length + ' ' + t('videoita') : '')) +
     r(t('kirjaaja'), k.kirjaaja || '–') +
   '</div>';
 }
@@ -567,9 +572,49 @@ function pienennaKuva(tiedosto) {
   });
 }
 
+// ── Videot (21.12.2026): ladataan sellaisenaan (ei pienennystä), max 200 Mt; kuittaus.videot ──
+var VIDEO_MAX = 200 * 1024 * 1024;
+function onVideo(f) { return /^video\//.test(f.type || '') || /\.(mp4|mov|m4v|webm|3gp|avi)$/i.test(f.name || ''); }
+function lataaVideo(tiedosto) {
+  if (tiedosto.size > VIDEO_MAX) { ilmoita(t('videoIso')); return; }
+  var merkki = { id: Math.random().toString(36).slice(2), tila: 'lataa', video: true, pros: 0 };
+  latauksessa.push(merkki);
+  render();
+  var paate = ((tiedosto.name || '').match(/\.([a-z0-9]{2,4})$/i) || [, 'mp4'])[1].toLowerCase();
+  var tyyppi = tiedosto.type || (paate === 'mov' ? 'video/quicktime' : 'video/mp4');
+  var polku = 'valukuittaus/' + valuId + '/' + Date.now() + '_' + merkki.id + '.' + paate;
+  var tehtava = storage.ref(polku).put(tiedosto, { contentType: tyyppi });
+  tehtava.on('state_changed', function(sn) {
+    merkki.pros = sn.totalBytes ? Math.round(sn.bytesTransferred / sn.totalBytes * 100) : 0;
+    var el = document.querySelector('[data-lataus="' + merkki.id + '"]');
+    if (el) el.innerHTML = esc(t('ladataan')) + '<br>🎥 ' + merkki.pros + ' %';
+  });
+  tehtava.then(function(snap) {
+    return snap.ref.getDownloadURL();
+  }).then(function(url) {
+    var video = { url: url, polku: polku, aika: new Date().toISOString(), koko: tiedosto.size, tyyppi: tyyppi };
+    return db.collection('valut').doc(valuId).update({
+      'kuittaus.videot': firebase.firestore.FieldValue.arrayUnion(video),
+      'kuittaus.paivitetty': new Date().toISOString()
+    }).then(function() {
+      valu.kuittaus = valu.kuittaus || {};
+      valu.kuittaus.videot = (valu.kuittaus.videot || []).concat([video]);
+    });
+  }).then(function() {
+    latauksessa = latauksessa.filter(function(x) { return x !== merkki; });
+    lueTekstit(); render();
+  }).catch(function(e) {
+    console.error('Videon lataus:', e);
+    merkki.tila = 'virhe';
+    lueTekstit(); render();
+    ilmoita(t('kuvaVirhe'));
+  });
+}
+
 function lataaKuvat(tiedostot) {
   lueTekstit();
   Array.prototype.forEach.call(tiedostot, function(tiedosto) {
+    if (onVideo(tiedosto)) { lataaVideo(tiedosto); return; }
     var merkki = { id: Math.random().toString(36).slice(2), tila: 'lataa' };
     latauksessa.push(merkki);
     render();

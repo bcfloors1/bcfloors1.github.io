@@ -184,6 +184,9 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .valu-kuvat{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;padding:10px 14px;}
 .valu-kuvat a{display:block;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#e2e8f0;}
 .valu-kuvat img{width:100%;height:100%;object-fit:cover;display:block;}
+.valu-video{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#0f172a;}
+.valu-video video{width:100%;height:100%;object-fit:cover;display:block;}
+.valu-video a{position:absolute;top:4px;right:4px;background:rgba(15,23,42,.7);color:#fff;border-radius:6px;padding:0 6px;font-size:13px;text-decoration:none;}
 .valu-napit{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
 .valu-napit button{flex:1 1 140px;padding:12px;border-radius:10px;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;}
 .valu-alkup{color:#64748b;font-size:12px;font-style:italic;margin-top:4px;}
@@ -4003,6 +4006,7 @@ function valuRiviHtml(projektinId, v) {
   else if (valuTuleva(v)) lisa.push('<span style="color:#b45309">alihankkija puuttuu</span>');
   if (k.pintaAlkoi) lisa.push('pinta ' + valuAika(k.pintaAlkoi) + '–' + valuAika(k.pintaPaattyi));
   if (k.kuvat && k.kuvat.length) lisa.push(k.kuvat.length + ' kuvaa');
+  if (k.videot && k.videot.length) lisa.push(k.videot.length + (k.videot.length === 1 ? ' video' : ' videota'));
   // Betonimäärä kuormakirjoista (automaatio) tai pöytäkirjasta
   var yv = v.kuormakirjaYhteenveto, pk = v.poytakirja;
   if (yv && yv.toteutunutM3) lisa.push(String(yv.toteutunutM3).replace('.', ',') + ' m³ · ' + yv.kuormia + (yv.kuormia === 1 ? ' kuorma' : ' kuormaa') + (yv.valmis === false ? ' (kesken?)' : ''));
@@ -4427,14 +4431,18 @@ function piirraValu(v) {
 
   h += '<div class="detalji-section"><div class="detalji-section-title">Raudoitustarkastus</div><div id="valuTarkastus"></div></div>';
   h += '<div class="detalji-section"><div class="detalji-section-title" id="valuKuormakirjatOtsikko">Kuormakirjat</div><div id="valuKuormakirjat"></div></div>';
-  h += '<div class="detalji-section"><div class="detalji-section-title">Kuvat (' + ((k.kuvat || []).length) + ')</div>';
-  if (k.kuvat && k.kuvat.length) {
-    h += '<div class="valu-kuvat">' + k.kuvat.map(function(kv, i) {
+  var vidLkm = (k.videot || []).length;
+  h += '<div class="detalji-section"><div class="detalji-section-title">Kuvat (' + ((k.kuvat || []).length) + ')' + (vidLkm ? ' · Videot (' + vidLkm + ')' : '') + '</div>';
+  if ((k.kuvat && k.kuvat.length) || vidLkm) {
+    h += '<div class="valu-kuvat">' + (k.kuvat || []).map(function(kv, i) {
       return '<a href="' + esc(kv.url) + '" target="_blank" rel="noopener"><img src="' + esc(kv.url) + '" alt="Kuva ' + (i + 1) + '" loading="lazy"></a>';
+    }).join('') + (k.videot || []).map(function(vd) {
+      return '<div class="valu-video"><video src="' + esc(vd.url) + '#t=0.1" controls playsinline preload="metadata"></video><a href="' + esc(vd.url) + '" target="_blank" rel="noopener" title="Avaa video omaan välilehteen">↗</a></div>';
     }).join('') + '</div>';
   } else {
     h += '<div class="detalji-row"><span style="color:#94a3b8;font-size:13px">Ei kuvia</span></div>';
   }
+  if (!v.lukittu) h += '<div class="detalji-row"><a href="' + esc(baseUrl + '/valukuittaus.html?id=' + encodeURIComponent(v._id)) + '" target="_blank" rel="noopener" style="font-size:13px;color:#006CB1;font-weight:600;text-decoration:none">📷 Lisää kuva tai video (valukuittaus)</a></div>';
   h += '</div>';
 
   if (Array.isArray(v.muokkaukset) && v.muokkaukset.length) {
