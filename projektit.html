@@ -2487,7 +2487,7 @@ function mkRiviHtml(projektinId, mk) {
       trash;
   } else if (mk.tila === 'lahetetty') {
     var linkki = baseUrl + '/mitta-view.html?id=' + mkId;
-    badgeHtml = '<span class="mk-badge mk-badge-sent">Lähetetty</span>';
+    badgeHtml = '<span class="mk-badge mk-badge-sent">Lähetetty</span>' + mkLaskuMerkki(mk);
     napit =
       '<button type="button" class="mk-btn mk-btn-outline" onclick="avaaLomake(\'' + pid + '\',\'' + mkId + '\')">Muokkaa</button>' +
       '<button type="button" class="mk-btn mk-btn-copy" onclick="kopioiMkLinkki(\'' + linkki + '\')">Kopioi linkki</button>' +
